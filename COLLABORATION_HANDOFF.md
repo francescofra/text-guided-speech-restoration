@@ -152,18 +152,19 @@ Riduzione missing L1: **94,7%**. Best step: 2900/3000. Gate superato.
 Interpretazione: implementazione e capacità sono corrette; non è evidenza di
 generalizzazione, perché il modello può memorizzare le 24 clip.
 
-## 8. Prossimo milestone: pilot audio-only speaker-disjoint
+## 8. Milestone corrente: pilot audio-only speaker-disjoint
 
 Obiettivo: scegliere una configurazione che generalizzi prima del training sulle 30 ore.
 
-Il pilot deve confrontare soltanto 2–4 configurazioni motivate, sugli stessi train subset,
-validation subset, degradazioni, budget e seed. Possibili assi:
+Il pilot è implementato nel notebook 05 e confronta tre configurazioni sugli stessi
+train subset, validation subset, degradazioni, budget e seed:
 
 1. configurazione corrente;
-2. campo ricettivo/context model più ampio;
-3. peso missing-only meno aggressivo;
-4. inizializzazione da un backbone clean soltanto se viene recuperato un checkpoint
-   verificabile e compatibile.
+2. peso missing-only meno aggressivo;
+3. campo ricettivo/context model più ampio.
+
+La configurazione usa 2.048 esempi train, 600 validation e tre epoche per variante. Il
+test non viene istanziato. Il notebook è pronto ma non ancora eseguito su Kaggle.
 
 Metriche minime:
 

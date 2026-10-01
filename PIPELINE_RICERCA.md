@@ -62,9 +62,10 @@ L1 missing-only rispetto a copy-input e errore massimo nullo/quasi nullo sui cam
 osservati. Il notebook è stato eseguito su Kaggle e ha ridotto la missing-L1 del 94,7%
 rispetto a copy-input, con errore massimo zero sui campioni osservati.
 
-Il prossimo artefatto da creare è un nuovo notebook 05 per il pilot waveform
-speaker-disjoint. Non esiste ancora un notebook di full training valido per questa
-pipeline.
+Il notebook 05 del pilot waveform speaker-disjoint è pronto. Confronta tre varianti su
+subset deterministici di 2.048 esempi train e 600 validation, per tre epoche ciascuna,
+con selezione sulla missing-L1 e diagnostica per severità. Il test non viene caricato.
+Non esiste ancora un notebook di full training valido per questa pipeline.
 
 ## Fase 3 — audio+text pilot
 

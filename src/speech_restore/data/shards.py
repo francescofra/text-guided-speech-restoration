@@ -17,6 +17,24 @@ from torch.utils.data import IterableDataset, get_worker_info
 from .degradation import DEFAULT_PROTOCOL, DegradationProtocol, degrade
 
 
+def deterministic_subset_ids(
+    root: Path, split: str, count: int, *, seed: int = DEFAULT_PROTOCOL.seed
+) -> tuple[str, ...]:
+    """Select a stable, order-independent manifest subset by hashing IDs."""
+    if count <= 0:
+        raise ValueError("count must be positive")
+    manifest = Path(root) / "manifests" / f"{split}.jsonl"
+    records = [json.loads(line) for line in manifest.read_text().splitlines() if line]
+    if count > len(records):
+        raise ValueError(f"Requested {count} examples from a {len(records)}-example split")
+
+    def rank(record: dict[str, Any]) -> bytes:
+        return hashlib.sha256(f"{seed}:pilot-subset:{record['id']}".encode()).digest()
+
+    selected = sorted(records, key=lambda record: (rank(record), str(record["id"])))[:count]
+    return tuple(str(record["id"]) for record in selected)
+
+
 class SpeechShardDataset(IterableDataset):
     """Stream deterministic clean targets and on-the-fly corruptions from TAR shards."""
 
@@ -29,6 +47,7 @@ class SpeechShardDataset(IterableDataset):
         shuffle_buffer: int = 512,
         protocol: DegradationProtocol = DEFAULT_PROTOCOL,
         verify_audio_hash: bool = True,
+        include_ids: Iterable[str] | None = None,
     ) -> None:
         super().__init__()
         self.root = Path(root)
@@ -41,6 +60,16 @@ class SpeechShardDataset(IterableDataset):
 
         manifest = self.root / "manifests" / f"{split}.jsonl"
         records = [json.loads(line) for line in manifest.read_text().splitlines() if line]
+        if include_ids is not None:
+            requested = {str(example_id) for example_id in include_ids}
+            records = [row for row in records if str(row["id"]) in requested]
+            found = {str(row["id"]) for row in records}
+            missing = requested - found
+            if missing:
+                preview = sorted(missing)[:5]
+                raise ValueError(f"Subset IDs absent from {split!r} manifest: {preview}")
+            if not records:
+                raise ValueError("include_ids selected no records")
         self.by_member = {row["materialized_audio"]["member"]: row for row in records}
         self.shards = sorted((self.root / "shards").glob(f"{split}-*.tar"))
         if not self.shards:

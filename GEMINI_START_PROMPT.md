@@ -20,15 +20,14 @@ Non scaricare automaticamente dataset, checkpoint o modelli. Prima di usare GPU 
 indica sorgente, destinazione, spazio, traffico, durata stimata e artefatti prodotti.
 
 Il protocollo dati è congelato e il gate waveform audio-only su 24 clip è superato. Il
-prossimo milestone è progettare un pilot audio-only speaker-disjoint, limitato a 2–4
-configurazioni motivate e selezionato esclusivamente su validation. Il test non deve
-essere aperto.
+pilot audio-only speaker-disjoint della fase 05 è implementato con tre configurazioni
+controllate e selezione esclusivamente su validation. Il test non deve essere aperto.
 
 Prima di implementare:
 
 1. riassumi lo stato reale che hai verificato;
 2. segnala discrepanze fra documentazione e codice;
-3. proponi un piano concreto del pilot con subset, budget, metriche e gate;
+3. verifica criticamente il protocollo del pilot, inclusi subset, budget, metriche e gate;
 4. elenca esattamente i file che creeresti o modificheresti;
 5. evita di duplicare logica importante dentro notebook;
 6. mantieni compatibilità con il confronto futuro audio+text.

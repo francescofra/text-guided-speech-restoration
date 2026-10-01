@@ -1,0 +1,46 @@
+{
+  "stage": "audio_only_waveform_speaker_disjoint_pilot",
+  "sample_rate": 16000,
+  "train_examples": 2048,
+  "validation_examples": 600,
+  "epochs": 3,
+  "batch_size": 8,
+  "num_workers": 2,
+  "shuffle_buffer": 512,
+  "learning_rate": 0.0003,
+  "weight_decay": 0.0001,
+  "gradient_clip_norm": 5.0,
+  "use_amp": true,
+  "base_channels": 16,
+  "latent_dim": 128,
+  "encoder_strides": [2, 4, 5, 8],
+  "fft_sizes": [256, 512, 1024],
+  "waveform_weight": 1.0,
+  "magnitude_weight": 1.0,
+  "spectral_weight": 1.0,
+  "complex_weight": 1.0,
+  "seed": 20260829,
+  "selection_metric": "missing_l1",
+  "variants": [
+    {
+      "name": "baseline",
+      "context_dilations": [1, 3, 9, 27],
+      "missing_waveform_weight": 5.0
+    },
+    {
+      "name": "balanced_missing_loss",
+      "context_dilations": [1, 3, 9, 27],
+      "missing_waveform_weight": 2.0
+    },
+    {
+      "name": "extended_context",
+      "context_dilations": [1, 3, 9, 27, 81],
+      "missing_waveform_weight": 5.0
+    }
+  ],
+  "gates": {
+    "maximum_observed_absolute_error": 1e-7,
+    "require_overall_improvement_over_copy_input": true,
+    "require_no_test_access": true
+  }
+}

@@ -32,7 +32,13 @@ di padding; predice solo le regioni mancanti e copia esattamente i campioni osse
 Il gate è stato superato: missing-L1 da 0,087849 (copy-input) a 0,004636, riduzione
 94,7%, con errore massimo nullo sui campioni osservati.
 
-## Prossima fase
+## 05 — Pilot waveform audio-only speaker-disjoint
 
-La fase 05 non è ancora presente. Sarà un nuovo pilot audio-only speaker-disjoint basato
-sul restorer waveform della fase 04. Non riutilizzare vecchi notebook STFT o codec.
+`kaggle_05_waveform_audio_only_pilot.ipynb` confronta tre varianti controllate su 2.048
+esempi train e 600 validation selezionati deterministicamente. Ogni variante usa tre
+epoche, lo stesso seed e lo stesso budget. Il notebook misura copy-input, metriche
+globali e per severità, supporta resume a livello di epoca e sceglie il vincitore sulla
+missing-L1 di validation. Il test non viene caricato.
+
+Le varianti sono: baseline della fase 04, peso missing-only ridotto e context block
+esteso. Il notebook è pronto ma non ancora eseguito su Kaggle.

@@ -54,12 +54,19 @@ osservate. Il gate su 24 clip ha ottenuto:
 
 Il risultato prova capacità e correttezza tecnica, non generalizzazione.
 
-## Prossimo passo
+## Fase 05 pronta
 
-Creare da zero la fase 05: pilot waveform audio-only speaker-disjoint con 2–4 varianti
-motivate, stesso subset, seed, degradazioni e budget. Selezione esclusivamente su
-validation; il test resta chiuso. Dopo il pilot: full audio-only, gate e pilot
-audio+text matched, full audio+text, freeze e singola valutazione test.
+La fase 05 è implementata in `notebooks/kaggle_05_waveform_audio_only_pilot.ipynb`, con
+config `configs/model/audio_only_waveform_pilot.json`. Confronta baseline, loss
+missing-only più bilanciata e contesto esteso su 2.048 esempi train e 600 validation,
+tre epoche ciascuna. Subset, budget, seed e degradazioni sono condivisi. Il test non
+viene caricato. Trainer ed evaluator riutilizzabili sono in
+`src/speech_restore/training/restoration.py`.
+
+Prossimo passo operativo: caricare il nuovo pacchetto di codice su Kaggle, importare il
+notebook 05, collegare soltanto gli shard della fase 02, abilitare una GPU e avviare il
+pilot. Dopo il pilot: full audio-only, gate e pilot audio+text matched, full audio+text,
+freeze e singola valutazione test.
 
 Prima di ogni GPU run: condividere config, budget, metriche, gate, input Kaggle e output
 attesi. Aggiornare questo documento solo con risultati verificabili.

@@ -43,6 +43,7 @@ Use a committed Kaggle version to preserve large outputs and make long jobs repr
 5. Commit the output and record metrics/checkpoint provenance in `HANDOFF.md`.
 6. Download only the best checkpoint and small evidence needed for later analysis.
 
-Il prossimo launcher Kaggle sarà il pilot audio-only speaker-disjoint basato sul
-restorer waveform corrente. Trainer ed evaluator riutilizzabili verranno implementati
-in `src/speech_restore` prima di creare il notebook della fase 05.
+Il launcher corrente è il pilot audio-only speaker-disjoint della fase 05, basato sul
+restorer waveform. Trainer ed evaluator riutilizzabili risiedono in
+`src/speech_restore/training/restoration.py`; il notebook contiene solo orchestrazione,
+riepiloghi e ascolti.

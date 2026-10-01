@@ -18,6 +18,7 @@ from .shards import (
     SpeechShardDataset,
     collate_clean_speech_batch,
     collate_speech_batch,
+    deterministic_subset_ids,
 )
 
 __all__ = [
@@ -36,6 +37,7 @@ __all__ = [
     "collate_clean_speech_batch",
     "collate_speech_batch",
     "degrade",
+    "deterministic_subset_ids",
     "summarize_missing_regions",
     "write_waveform_mask_svg",
 ]
