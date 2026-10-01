@@ -51,3 +51,18 @@ Questo gate non è considerato superato.
 pilot. La rete usa quattro riduzioni 2× (16× totale invece di 320×), skip connection e
 contesto dilatato non causale. Il gate resta una riduzione minima del 50% della
 missing-L1 sulle stesse 24 clip, con campioni osservati invariati.
+
+Il gate è stato superato: missing-L1 da 0,087849 a 0,013693, riduzione dell'84,4%;
+SI-SDR da 11,16 a 28,39 dB, errore massimo nullo sui campioni osservati e best step
+2900/3000.
+
+## 05b — Pilot Wave-U-Net speaker-disjoint
+
+`kaggle_05b_wave_unet_pilot.ipynb` addestra una sola configurazione preregistrata su
+2.048 esempi train e la valuta su 600 esempi validation con speaker mai visti. Prevede
+fino a 12 epoche (circa 3.072 aggiornamenti), scheduler, early stopping dopo almeno sei
+epoche, resume e selezione sulla missing-L1. Il test non viene istanziato.
+
+Il gate richiede almeno il 5% di miglioramento relativo su copy-input, limite inferiore
+del bootstrap paired al 95% maggiore di zero, regressione SI-SDR non superiore a 0,1 dB
+e campioni osservati invariati. Esporta anche risultati per esempio e per severità.

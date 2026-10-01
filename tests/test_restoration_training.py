@@ -6,7 +6,12 @@ import torch
 from speech_restore.data import deterministic_subset_ids
 from speech_restore.losses import WaveformRestorationLoss
 from speech_restore.models import WaveformInpaintingNetwork
-from speech_restore.training import evaluate_restoration, train_restoration_epoch
+from speech_restore.training import (
+    evaluate_paired_restoration,
+    evaluate_restoration,
+    paired_bootstrap_missing_l1,
+    train_restoration_epoch,
+)
 
 
 def test_deterministic_subset_is_order_independent(tmp_path: Path) -> None:
@@ -83,3 +88,30 @@ def test_training_epoch_updates_waveform_restorer() -> None:
     )
     assert metrics["total_loss"] > 0
     assert not torch.equal(before, model.backbone.input.weight)
+
+
+def test_paired_evaluation_and_bootstrap_are_deterministic() -> None:
+    batch = tiny_batch()
+    model = tiny_model()
+    records = evaluate_paired_restoration(model, [batch], torch.device("cpu"))
+    assert [record["id"] for record in records] == ["one", "two"]
+    assert {record["severity"] for record in records} == {"mild", "severe"}
+    assert all(float(record["copy_missing_l1"]) > 0 for record in records)
+    first = paired_bootstrap_missing_l1(records, seed=31, samples=100)
+    second = paired_bootstrap_missing_l1(records, seed=31, samples=100)
+    assert first == second
+    assert first["examples"] == 2
+    assert len(first["relative_improvement_ci95"]) == 2
+
+
+def test_bootstrap_detects_consistent_improvement() -> None:
+    records = [
+        {
+            "copy_missing_l1": 0.10,
+            "model_missing_l1": 0.08,
+        }
+        for _ in range(12)
+    ]
+    result = paired_bootstrap_missing_l1(records, seed=7, samples=100)
+    assert abs(float(result["relative_improvement"]) - 0.20) < 1e-12
+    assert float(result["relative_improvement_ci95"][0]) > 0

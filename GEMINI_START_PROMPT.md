@@ -19,10 +19,12 @@ Il dataset e gli shard risiedono su Kaggle; il computer locale è la fonte del c
 Non scaricare automaticamente dataset, checkpoint o modelli. Prima di usare GPU o rete,
 indica sorgente, destinazione, spazio, traffico, durata stimata e artefatti prodotti.
 
-Il protocollo dati è congelato e il gate waveform audio-only su 24 clip è superato. Il
-primo pilot audio-only della fase 05 ha mostrato che la baseline compressa 320× non
-generalizza in modo robusto oltre copy-input. È pronta una Wave-U-Net 16×, che deve
-prima superare il gate 04b. Il test non deve essere aperto.
+Il protocollo dati è congelato. Il primo pilot audio-only della fase 05 ha mostrato che
+la baseline compressa 320× non generalizza in modo robusto oltre copy-input. La nuova
+Wave-U-Net 16× ha superato il gate 04b su 24 clip: riduzione missing-L1 dell'84,4%,
+SI-SDR da 11,16 a 28,39 dB e campioni osservati invariati. Il passo corrente è il pilot
+speaker-disjoint 05b preregistrato, con confronto paired e bootstrap. Il test non deve
+essere aperto.
 
 Prima di implementare:
 

@@ -50,7 +50,9 @@ Pipeline ufficiale:
 2. `notebook_02_materialize_audio.ipynb`: resampling 16 kHz e sei TAR clean, circa
    2,185 GiB.
 3. `kaggle_03_gilbert_elliott_only.ipynb`: protocollo di degradazione, loader e audit.
-4. `kaggle_04_waveform_audio_only_overfit.ipynb`: gate tecnico audio-only.
+4. `kaggle_04_waveform_audio_only_overfit.ipynb`: gate del modello compresso iniziale.
+5. `kaggle_04b_wave_unet_overfit.ipynb`: gate tecnico Wave-U-Net, superato.
+6. `kaggle_05b_wave_unet_pilot.ipynb`: pilot speaker-disjoint Wave-U-Net corrente.
 
 I notebook 01 e 02 non devono essere rieseguiti senza motivo. Gli shard clean restano
 immutabili; Gilbert–Elliott viene applicato on-the-fly.
@@ -156,7 +158,7 @@ generalizzazione, perché il modello può memorizzare le 24 clip.
 
 Obiettivo: scegliere una configurazione che generalizzi prima del training sulle 30 ore.
 
-Il primo pilot è stato eseguito sulle tre configurazioni seguenti, con gli stessi train
+Il primo pilot del modello compresso è stato eseguito sulle tre configurazioni seguenti, con gli stessi train
 subset, validation subset, degradazioni, budget e seed:
 
 1. configurazione corrente;
@@ -165,8 +167,14 @@ subset, validation subset, degradazioni, budget e seed:
 
 La configurazione ha usato 2.048 esempi train, 600 validation e tre epoche per variante.
 Il test non è stato istanziato. La migliore variante ha ottenuto solo +0,25% missing-L1
-e ha peggiorato lievemente SI-SDR: il gate non è superato. Il prossimo esperimento è il
-gate 04b della Wave-U-Net a bassa compressione.
+e ha peggiorato lievemente SI-SDR: il gate non è superato. La Wave-U-Net ha poi
+superato il gate 04b con riduzione missing-L1 dell'84,4%, SI-SDR da 11,16 a 28,39 dB e
+campioni osservati invariati.
+
+Il prossimo esperimento è il pilot 05b su 2.048 train e 600 validation, fino a 12
+epoche. Il gate preregistrato richiede miglioramento missing-L1 almeno del 5%, limite
+inferiore bootstrap paired 95% positivo, regressione SI-SDR non oltre 0,1 dB e campioni
+osservati invariati. Il test non viene istanziato.
 
 Metriche minime:
 

@@ -44,7 +44,8 @@ L'audit reale ha riportato zero esempi evaluation senza perdita e missing medio 
 
 La baseline iniziale `WaveformInpaintingNetwork` usa waveform degradata,
 `time_observed` e `valid_samples`, con contesto non causale dilatato nel bottleneck.
-L'output copia esattamente le regioni osservate. Il gate su 24 clip ha ottenuto:
+L'output copia esattamente le regioni osservate. Il gate del primo modello compresso su
+24 clip ha ottenuto:
 
 - missing-L1: 0,087849 copy-input → 0,004636 dopo training;
 - riduzione: 94,7%;
@@ -55,7 +56,17 @@ L'output copia esattamente le regioni osservate. Il gate su 24 clip ha ottenuto:
 Il risultato prova capacità e correttezza tecnica, non generalizzazione. Il pilot ha poi
 mostrato che il bottleneck 320× non generalizza in modo utile. Il nuovo candidato
 `WaveUNetInpaintingNetwork` mantiene lo stesso contratto ma usa compressione 16×, skip
-connection e contesto dilatato non causale; deve ancora superare il gate 04b.
+connection e contesto dilatato non causale. Il gate 04b ha ottenuto:
+
+- missing-L1: 0,087849 copy-input → 0,013693 dopo training;
+- riduzione: 84,4%;
+- SI-SDR: 11,16 dB copy-input → 28,39 dB;
+- spectral convergence: 0,292694 → 0,050701;
+- observed max error: 0;
+- best step: 2900/3000.
+
+Il gate tecnico della Wave-U-Net è superato. La minore capacità di memorizzazione
+rispetto al vecchio modello (84,4% contro 94,7%) non determina la generalizzazione.
 
 ## Esito Fase 05 compressa
 
@@ -69,8 +80,10 @@ La diagnosi è una compressione temporale eccessiva: il bottleneck a 50 frame/s 
 rigenerare fase e pitch senza skip. È stata quindi introdotta una Wave-U-Net PLC da
 1,85 M parametri, quattro downsampling 2× (16× totale), skip encoder-decoder e contesto
 dilatato non causale. Il prossimo passo operativo è eseguire
-`notebooks/kaggle_04b_wave_unet_overfit.ipynb`. Solo dopo il superamento del gate si
-preparerà un nuovo pilot speaker-disjoint per questa architettura.
+`notebooks/kaggle_05b_wave_unet_pilot.ipynb`: una sola configurazione, 2.048 esempi
+train, 600 validation e fino a 12 epoche. Il gate richiede miglioramento missing-L1
+almeno del 5%, limite inferiore bootstrap paired 95% positivo, regressione SI-SDR non
+oltre 0,1 dB e campioni osservati invariati. Il test non viene istanziato.
 
 Prima di ogni GPU run: condividere config, budget, metriche, gate, input Kaggle e output
 attesi. Aggiornare questo documento solo con risultati verificabili.

@@ -14,9 +14,9 @@ temporale Gilbert–Elliott con pacchetti da 20 ms.
 - dataset speaker-disjoint materializzato su Kaggle: 30 h train, 1,2 h validation,
   1,2 h test;
 - protocollo GE-only verificato e congelato, senza esempi evaluation a perdita zero;
-- gate di overfit waveform audio-only superato: missing-L1 ridotta del 94,7% su 24 clip;
+- gate della Wave-U-Net 16× superato: missing-L1 ridotta dell'84,4% su 24 clip;
 - primo pilot speaker-disjoint concluso senza miglioramento robusto sul copy-input;
-- nuova Wave-U-Net PLC a compressione 16× pronta per il gate tecnico 04b;
+- nuovo pilot speaker-disjoint Wave-U-Net 05b pronto con confronto paired e bootstrap;
 - test non utilizzato fino al freeze finale.
 
 ## Struttura
@@ -25,7 +25,7 @@ temporale Gilbert–Elliott con pacchetti da 20 ms.
 configs/                 Protocollo dati e configurazioni attive
 src/speech_restore/      Dataset, degradazione, modello, loss e utility
 scripts/                 Diagnostica e preparazione dati
-notebooks/               Quattro fasi Kaggle valide
+notebooks/               Pipeline Kaggle e launcher sperimentali validi
 tests/                   Test locali senza dataset completo
 data/manifests/          Piccole fixture; manifest MVP reali esclusi da Git
 artifacts/               Archivio di codice da caricare su Kaggle

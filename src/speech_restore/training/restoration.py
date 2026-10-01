@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from typing import Any
 
+import numpy as np
 import torch
 
 from speech_restore.losses import WaveformRestorationLoss
@@ -140,6 +141,90 @@ def evaluate_restoration(
         "by_severity": {
             group: finalize(group) for group in sorted(counts) if group != "overall"
         },
+    }
+
+
+@torch.no_grad()
+def evaluate_paired_restoration(
+    model: WaveformInpaintingNetwork | WaveUNetInpaintingNetwork,
+    loader: Iterable[dict[str, Any]],
+    device: torch.device,
+) -> list[dict[str, str | float]]:
+    """Compare restoration and copy-input on exactly the same examples."""
+    model.eval()
+    records: list[dict[str, str | float]] = []
+    for batch in loader:
+        inputs, clean = move_restoration_batch(batch, device)
+        restored = model(
+            inputs["degraded_waveform"],
+            inputs["time_observed"],
+            inputs["valid_samples"],
+            inputs["lengths"],
+        ).restored_waveform
+        identifiers = batch["analysis_metadata"]["id"]
+        degradations = batch["analysis_metadata"]["degradation"]
+        for index, identifier in enumerate(identifiers):
+            valid = inputs["valid_samples"][index]
+            missing = (~inputs["time_observed"][index]) & valid
+            if not bool(missing.any()):
+                raise ValueError(f"Evaluation example has no missing samples: {identifier}")
+            copy_l1 = (inputs["degraded_waveform"][index] - clean[index]).abs()[missing].mean()
+            model_l1 = (restored[index] - clean[index]).abs()[missing].mean()
+            copy_si_sdr = masked_si_sdr(
+                inputs["degraded_waveform"][index : index + 1],
+                clean[index : index + 1],
+                valid[None, :],
+            )
+            model_si_sdr = masked_si_sdr(
+                restored[index : index + 1], clean[index : index + 1], valid[None, :]
+            )
+            records.append(
+                {
+                    "id": str(identifier),
+                    "severity": str(degradations[index]["severity"]),
+                    "copy_missing_l1": float(copy_l1),
+                    "model_missing_l1": float(model_l1),
+                    "missing_l1_difference": float(copy_l1 - model_l1),
+                    "copy_si_sdr_db": float(copy_si_sdr),
+                    "model_si_sdr_db": float(model_si_sdr),
+                }
+            )
+    if not records:
+        raise ValueError("Cannot evaluate an empty loader")
+    return records
+
+
+def paired_bootstrap_missing_l1(
+    records: list[dict[str, str | float]],
+    *,
+    seed: int,
+    samples: int = 5_000,
+) -> dict[str, float | int | list[float]]:
+    """Bootstrap the paired relative missing-L1 improvement over copy-input."""
+    if not records:
+        raise ValueError("Cannot bootstrap empty paired records")
+    if samples < 1:
+        raise ValueError("Bootstrap samples must be positive")
+    copy = np.asarray([float(record["copy_missing_l1"]) for record in records])
+    model = np.asarray([float(record["model_missing_l1"]) for record in records])
+    if np.any(copy <= 0):
+        raise ValueError("Copy-input missing L1 must be positive for every example")
+    rng = np.random.default_rng(seed)
+    indices = rng.integers(0, len(records), size=(samples, len(records)))
+    draws = 1.0 - model[indices].mean(axis=1) / copy[indices].mean(axis=1)
+    improvement = 1.0 - model.mean() / copy.mean()
+    return {
+        "examples": len(records),
+        "bootstrap_samples": samples,
+        "relative_improvement": float(improvement),
+        "relative_improvement_ci95": [
+            float(np.quantile(draws, 0.025)),
+            float(np.quantile(draws, 0.975)),
+        ],
+        "mean_absolute_difference": float((copy - model).mean()),
+        "example_win_fraction": float((model < copy).mean()),
+        "copy_missing_l1_mean": float(copy.mean()),
+        "model_missing_l1_mean": float(model.mean()),
     }
 
 

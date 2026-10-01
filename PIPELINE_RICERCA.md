@@ -67,9 +67,15 @@ miglioramento robusto: +0,25% missing-L1 rispetto a copy-input, con lieve regres
 SI-SDR. Le altre varianti non hanno superato copy-input. Il test non è stato caricato.
 
 La nuova baseline è una Wave-U-Net temporale con compressione 16×, skip connection e
-contesto dilatato non causale. Prima di un nuovo pilot deve superare il gate 04b su 24
-clip in `notebooks/kaggle_04b_wave_unet_overfit.ipynb`. Non esiste ancora un notebook
-di full training valido per questa pipeline.
+contesto dilatato non causale. Il gate 04b su 24 clip ha ridotto la missing-L1 da
+0,087849 a 0,013693 (−84,4%), portato il SI-SDR da 11,16 a 28,39 dB e preservato
+esattamente i campioni osservati. Il gate tecnico è quindi superato.
+
+Il pilot 05b usa 2.048 esempi train e 600 validation, fino a 12 epoche con early
+stopping. Il successo richiede almeno il 5% di miglioramento relativo rispetto a
+copy-input, limite inferiore del bootstrap paired al 95% positivo, nessuna regressione
+SI-SDR oltre 0,1 dB e campioni osservati invariati. Il test non viene istanziato. Non
+esiste ancora un notebook di full training valido per questa pipeline.
 
 ## Fase 3 — audio+text pilot
 
