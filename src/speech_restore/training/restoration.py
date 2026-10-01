@@ -7,20 +7,31 @@ from typing import Any
 import torch
 
 from speech_restore.losses import WaveformRestorationLoss
-from speech_restore.models import WaveformInpaintingNetwork
+from speech_restore.models import WaveformInpaintingNetwork, WaveUNetInpaintingNetwork
 
 from .metrics import masked_si_sdr
 
 
 def build_restoration_components(
     config: dict[str, Any], device: torch.device
-) -> tuple[WaveformInpaintingNetwork, WaveformRestorationLoss]:
-    model = WaveformInpaintingNetwork(
-        base_channels=int(config["base_channels"]),
-        latent_dim=int(config["latent_dim"]),
-        strides=tuple(config["encoder_strides"]),
-        context_dilations=tuple(config["context_dilations"]),
-    ).to(device)
+) -> tuple[WaveformInpaintingNetwork | WaveUNetInpaintingNetwork, WaveformRestorationLoss]:
+    architecture = config.get("architecture", "compressed_autoencoder")
+    if architecture == "compressed_autoencoder":
+        model = WaveformInpaintingNetwork(
+            base_channels=int(config["base_channels"]),
+            latent_dim=int(config["latent_dim"]),
+            strides=tuple(config["encoder_strides"]),
+            context_dilations=tuple(config["context_dilations"]),
+        ).to(device)
+    elif architecture == "wave_unet":
+        model = WaveUNetInpaintingNetwork(
+            base_channels=int(config["base_channels"]),
+            levels=int(config["levels"]),
+            block_dilations=tuple(config["block_dilations"]),
+            context_dilations=tuple(config["context_dilations"]),
+        ).to(device)
+    else:
+        raise ValueError(f"Unknown restoration architecture: {architecture!r}")
     criterion = WaveformRestorationLoss(
         fft_sizes=tuple(config["fft_sizes"]),
         missing_waveform_weight=float(config["missing_waveform_weight"]),
@@ -68,7 +79,7 @@ def _batch_metrics(
 
 @torch.no_grad()
 def evaluate_restoration(
-    model: WaveformInpaintingNetwork | None,
+    model: WaveformInpaintingNetwork | WaveUNetInpaintingNetwork | None,
     loader: Iterable[dict[str, Any]],
     criterion: WaveformRestorationLoss,
     device: torch.device,
@@ -133,7 +144,7 @@ def evaluate_restoration(
 
 
 def train_restoration_epoch(
-    model: WaveformInpaintingNetwork,
+    model: WaveformInpaintingNetwork | WaveUNetInpaintingNetwork,
     loader: Iterable[dict[str, Any]],
     criterion: WaveformRestorationLoss,
     optimizer: torch.optim.Optimizer,

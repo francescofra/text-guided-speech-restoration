@@ -15,8 +15,8 @@ temporale Gilbert–Elliott con pacchetti da 20 ms.
   1,2 h test;
 - protocollo GE-only verificato e congelato, senza esempi evaluation a perdita zero;
 - gate di overfit waveform audio-only superato: missing-L1 ridotta del 94,7% su 24 clip;
-- fase 05 pronta: pilot audio-only speaker-disjoint con tre varianti controllate,
-  selezionato solo su validation;
+- primo pilot speaker-disjoint concluso senza miglioramento robusto sul copy-input;
+- nuova Wave-U-Net PLC a compressione 16× pronta per il gate tecnico 04b;
 - test non utilizzato fino al freeze finale.
 
 ## Struttura

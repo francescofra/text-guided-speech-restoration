@@ -41,4 +41,13 @@ globali e per severità, supporta resume a livello di epoca e sceglie il vincito
 missing-L1 di validation. Il test non viene caricato.
 
 Le varianti sono: baseline della fase 04, peso missing-only ridotto e context block
-esteso. Il notebook è pronto ma non ancora eseguito su Kaggle.
+esteso. Il pilot è stato eseguito: la baseline ha migliorato la missing-L1 solo dello
+0,25%, con lieve regressione SI-SDR; le altre varianti non hanno battuto copy-input.
+Questo gate non è considerato superato.
+
+## 04b — Gate Wave-U-Net a bassa compressione
+
+`kaggle_04b_wave_unet_overfit.ipynb` verifica la nuova architettura prima di ripetere il
+pilot. La rete usa quattro riduzioni 2× (16× totale invece di 320×), skip connection e
+contesto dilatato non causale. Il gate resta una riduzione minima del 50% della
+missing-L1 sulle stesse 24 clip, con campioni osservati invariati.

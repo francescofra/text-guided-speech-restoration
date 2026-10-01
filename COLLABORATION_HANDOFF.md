@@ -123,9 +123,9 @@ File principali:
 Architettura:
 
 - input a tre canali: waveform degradata, `time_observed`, `valid_samples`;
-- encoder/decoder waveform derivato dal backbone phase-aware già validato;
-- context block non causale con convoluzioni dilatate nel bottleneck;
-- circa 3,0 milioni di parametri nella configurazione corrente;
+- baseline iniziale: autoencoder waveform compresso 320× con context block dilatato;
+- nuova baseline candidata: Wave-U-Net 16× con skip e contesto non causale;
+- circa 1,85 milioni di parametri nella nuova configurazione;
 - output hard-composed, quindi campioni osservati invariati.
 
 Loss iniziale:
@@ -156,15 +156,17 @@ generalizzazione, perché il modello può memorizzare le 24 clip.
 
 Obiettivo: scegliere una configurazione che generalizzi prima del training sulle 30 ore.
 
-Il pilot è implementato nel notebook 05 e confronta tre configurazioni sugli stessi
-train subset, validation subset, degradazioni, budget e seed:
+Il primo pilot è stato eseguito sulle tre configurazioni seguenti, con gli stessi train
+subset, validation subset, degradazioni, budget e seed:
 
 1. configurazione corrente;
 2. peso missing-only meno aggressivo;
 3. campo ricettivo/context model più ampio.
 
-La configurazione usa 2.048 esempi train, 600 validation e tre epoche per variante. Il
-test non viene istanziato. Il notebook è pronto ma non ancora eseguito su Kaggle.
+La configurazione ha usato 2.048 esempi train, 600 validation e tre epoche per variante.
+Il test non è stato istanziato. La migliore variante ha ottenuto solo +0,25% missing-L1
+e ha peggiorato lievemente SI-SDR: il gate non è superato. Il prossimo esperimento è il
+gate 04b della Wave-U-Net a bassa compressione.
 
 Metriche minime:
 

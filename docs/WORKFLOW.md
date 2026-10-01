@@ -43,7 +43,7 @@ Use a committed Kaggle version to preserve large outputs and make long jobs repr
 5. Commit the output and record metrics/checkpoint provenance in `HANDOFF.md`.
 6. Download only the best checkpoint and small evidence needed for later analysis.
 
-Il launcher corrente è il pilot audio-only speaker-disjoint della fase 05, basato sul
-restorer waveform. Trainer ed evaluator riutilizzabili risiedono in
-`src/speech_restore/training/restoration.py`; il notebook contiene solo orchestrazione,
-riepiloghi e ascolti.
+Il launcher corrente è il gate 04b della Wave-U-Net PLC a compressione 16×. Trainer ed
+evaluator riutilizzabili risiedono in `src/speech_restore/training/restoration.py`; i
+notebook contengono solo orchestrazione, riepiloghi e ascolti. Il pilot 05 compresso è
+conservato come risultato negativo utile e non deve essere promosso a full training.

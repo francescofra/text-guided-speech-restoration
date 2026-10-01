@@ -40,11 +40,11 @@ fissi a epoca 0. La severità è solo metadato di analisi.
 L'audit reale ha riportato zero esempi evaluation senza perdita e missing medio circa
 6%/11%/20%, con burst medio circa 59/100/158 ms.
 
-## Baseline corrente
+## Baseline iniziale e nuovo candidato
 
-`WaveformInpaintingNetwork` usa waveform degradata, `time_observed` e `valid_samples`,
-con contesto non causale dilatato nel bottleneck. L'output copia esattamente le regioni
-osservate. Il gate su 24 clip ha ottenuto:
+La baseline iniziale `WaveformInpaintingNetwork` usa waveform degradata,
+`time_observed` e `valid_samples`, con contesto non causale dilatato nel bottleneck.
+L'output copia esattamente le regioni osservate. Il gate su 24 clip ha ottenuto:
 
 - missing-L1: 0,087849 copy-input → 0,004636 dopo training;
 - riduzione: 94,7%;
@@ -52,21 +52,25 @@ osservate. Il gate su 24 clip ha ottenuto:
 - observed max error: 0;
 - best step: 2900/3000.
 
-Il risultato prova capacità e correttezza tecnica, non generalizzazione.
+Il risultato prova capacità e correttezza tecnica, non generalizzazione. Il pilot ha poi
+mostrato che il bottleneck 320× non generalizza in modo utile. Il nuovo candidato
+`WaveUNetInpaintingNetwork` mantiene lo stesso contratto ma usa compressione 16×, skip
+connection e contesto dilatato non causale; deve ancora superare il gate 04b.
 
-## Fase 05 pronta
+## Esito Fase 05 compressa
 
-La fase 05 è implementata in `notebooks/kaggle_05_waveform_audio_only_pilot.ipynb`, con
-config `configs/model/audio_only_waveform_pilot.json`. Confronta baseline, loss
-missing-only più bilanciata e contesto esteso su 2.048 esempi train e 600 validation,
-tre epoche ciascuna. Subset, budget, seed e degradazioni sono condivisi. Il test non
-viene caricato. Trainer ed evaluator riutilizzabili sono in
-`src/speech_restore/training/restoration.py`.
+Il pilot della baseline compressa 320× è stato eseguito su 2.048 esempi train e 600
+validation per tre epoche. La baseline ha migliorato la missing-L1 solo dello 0,25%
+(0,087252 → 0,087031), peggiorando leggermente SI-SDR e complex-L1. Le varianti con
+loss più bilanciata e contesto esteso non hanno battuto copy-input. Il test non è stato
+caricato. Il risultato va considerato inconcludente/negativo, non un gate superato.
 
-Prossimo passo operativo: caricare il nuovo pacchetto di codice su Kaggle, importare il
-notebook 05, collegare soltanto gli shard della fase 02, abilitare una GPU e avviare il
-pilot. Dopo il pilot: full audio-only, gate e pilot audio+text matched, full audio+text,
-freeze e singola valutazione test.
+La diagnosi è una compressione temporale eccessiva: il bottleneck a 50 frame/s deve
+rigenerare fase e pitch senza skip. È stata quindi introdotta una Wave-U-Net PLC da
+1,85 M parametri, quattro downsampling 2× (16× totale), skip encoder-decoder e contesto
+dilatato non causale. Il prossimo passo operativo è eseguire
+`notebooks/kaggle_04b_wave_unet_overfit.ipynb`. Solo dopo il superamento del gate si
+preparerà un nuovo pilot speaker-disjoint per questa architettura.
 
 Prima di ogni GPU run: condividere config, budget, metriche, gate, input Kaggle e output
 attesi. Aggiornare questo documento solo con risultati verificabili.

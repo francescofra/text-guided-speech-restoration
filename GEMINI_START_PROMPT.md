@@ -20,8 +20,9 @@ Non scaricare automaticamente dataset, checkpoint o modelli. Prima di usare GPU 
 indica sorgente, destinazione, spazio, traffico, durata stimata e artefatti prodotti.
 
 Il protocollo dati è congelato e il gate waveform audio-only su 24 clip è superato. Il
-pilot audio-only speaker-disjoint della fase 05 è implementato con tre configurazioni
-controllate e selezione esclusivamente su validation. Il test non deve essere aperto.
+primo pilot audio-only della fase 05 ha mostrato che la baseline compressa 320× non
+generalizza in modo robusto oltre copy-input. È pronta una Wave-U-Net 16×, che deve
+prima superare il gate 04b. Il test non deve essere aperto.
 
 Prima di implementare:
 

@@ -38,7 +38,11 @@ Il padding è escluso dalla loss. Un eventuale crossfade ai bordi dei burst dovr
 
 ## Baseline audio-only
 
-Input: waveform degradata e maschera come canale esplicito. Si riutilizzano, ove utile, encoder e decoder di `waveform_autoencoder.py`, aggiungendo un context model temporale non causale nel bottleneck. Il task è offline e può usare contesto sinistro e destro.
+Input: waveform degradata, maschera osservata e maschera di padding come tre canali.
+La baseline corrente è una Wave-U-Net temporale: quattro downsampling 2×, skip
+encoder-decoder e context model dilatato non causale nel bottleneck. La compressione
+temporale è 16×, così fase e pitch non devono attraversare il vecchio collo di bottiglia
+320×. Il task è offline e usa contesto sinistro e destro.
 
 Gate: overfit di 16–32 clip; calo della loss missing-only; conservazione delle regioni osservate; miglioramento rispetto alla copia dell'input; sensibilità ad audio e maschera.
 
@@ -57,6 +61,6 @@ Le metriche vanno riportate globalmente e nelle regioni mancanti: waveform L1, e
 ## Moduli attivi
 
 La pipeline usa `data/manifest.py`, `data/shards.py`, `data/degradation.py`,
-`models/waveform_autoencoder.py`, `models/waveform_restoration.py`,
+`models/waveform_restoration.py`,
 `losses/waveform_codec.py`, `losses/waveform_restoration.py`,
 `training/metrics.py` e `training/checkpointing.py`.
