@@ -12,8 +12,8 @@ modifiche.
 
 La direzione vincolante è un confronto controllato tra una baseline audio-only e lo
 stesso sistema condizionato dal testo per speech inpainting con packet loss temporale
-Gilbert–Elliott. La prima versione non include bandwidth reduction, VAE, VQ/RVQ,
-quantizzazione geodetica o ablation con testo errato. Non cancellare il lavoro storico.
+Gilbert–Elliott. La prima versione non include bandwidth reduction, codec neurali,
+quantizzazione o ablation con testo errato. Il repository contiene soltanto la pipeline attiva.
 
 Il dataset e gli shard risiedono su Kaggle; il computer locale è la fonte del codice.
 Non scaricare automaticamente dataset, checkpoint o modelli. Prima di usare GPU o rete,
@@ -38,4 +38,3 @@ eseguiti, assunzioni, risultati e istruzioni Kaggle riproducibili. Non dichiarar
 un gate senza output verificabile.
 
 ---
-

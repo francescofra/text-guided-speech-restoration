@@ -18,9 +18,8 @@ audio+text: audio degradato + maschera temporale + trascrizione -> audio restaur
 Domanda principale: la trascrizione permette di ricostruire parti mancanti meglio del
 solo contesto acustico, mantenendo identità vocale, prosodia e continuità?
 
-La prima versione non include VAE, VQ/RVQ, bitrate, quantizzazione geodetica, bandwidth
-reduction, testo errato/scambiato o molte famiglie di degradazione. Questi esperimenti
-sono lavoro storico o estensioni future.
+La prima versione non include codec neurali, quantizzazione, bandwidth reduction,
+testo errato/scambiato o molte famiglie di degradazione.
 
 ## 2. Fonti operative
 
@@ -31,10 +30,9 @@ sono lavoro storico o estensioni future.
   a `src/speech_restore`.
 - Waveform, TAR, checkpoint, cache, ambienti e output di training non vanno versionati.
 
-Il progetto non disponeva ancora di un repository Git operativo al momento di questo
-handoff. Prima di lavorare contemporaneamente è fortemente consigliato creare un
-repository remoto privato e usare branch/PR; questa operazione richiede una decisione
-esplicita dei due sviluppatori.
+Il repository privato condiviso è
+`https://github.com/francescofra/text-guided-speech-restoration`. Il ramo `main` è la
+base comune; ogni modifica va sviluppata su un branch e integrata tramite pull request.
 
 ## 3. Dataset e pipeline Kaggle
 
@@ -164,7 +162,8 @@ validation subset, degradazioni, budget e seed. Possibili assi:
 1. configurazione corrente;
 2. campo ricettivo/context model più ampio;
 3. peso missing-only meno aggressivo;
-4. inizializzazione dal backbone clean 11a, soltanto se il checkpoint viene recuperato.
+4. inizializzazione da un backbone clean soltanto se viene recuperato un checkpoint
+   verificabile e compatibile.
 
 Metriche minime:
 
@@ -223,8 +222,7 @@ review, non copiando cartelle intere da un computer all'altro.
 
 Al momento dell'handoff:
 
-- 39 test locali passano;
+- la suite locale deve passare integralmente prima di ogni pull request;
 - Ruff passa su `src`, `tests` e `scripts`;
 - nessun full training del nuovo task è stato eseguito;
-- gli esperimenti VAE/VQ/RVQ restano preservati come legacy.
-
+- il repository contiene soltanto codice e notebook della pipeline corrente.

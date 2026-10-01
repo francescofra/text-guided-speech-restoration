@@ -1,46 +1,46 @@
-# ProjectDL — Text-guided speech restoration
+# Text-guided speech restoration
 
-Il progetto confronta due sistemi di **speech inpainting offline** sullo stesso task:
+Ricerca controllata sullo **speech inpainting offline** in presenza di packet loss:
 
-1. **audio-only**: waveform degradata + maschera temporale;
-2. **audio+text**: gli stessi input + trascrizione corretta.
+1. audio-only: waveform degradata + maschera temporale → waveform restaurata;
+2. audio+text: gli stessi input + trascrizione corretta → waveform restaurata.
 
-L'obiettivo è misurare se il testo migliora la ricostruzione delle regioni mancanti senza perdere identità vocale. La prima versione usa soltanto packet loss temporale Gilbert–Elliott (pacchetti da 20 ms): niente bandwidth reduction, VAE, VQ/RVQ, bitrate o quantizzazione geodetica nella pipeline attiva.
+L'obiettivo è misurare se il testo migliora la ricostruzione delle regioni mancanti
+senza sacrificare identità vocale, prosodia o continuità. L'MVP usa solo packet loss
+temporale Gilbert–Elliott con pacchetti da 20 ms.
 
-## Stato verificato il 18 settembre 2026
+## Stato
 
-- i test locali passano: 27/27;
-- il progetto attivo e punto di riferimento è `/Users/francescofratello/Projects/ProjectDL`;
-- la directory non contiene attualmente metadati Git utilizzabili;
-- è presente il solo manifest MVP `train.jsonl`; validation e test dichiarati nei vecchi documenti non sono presenti nel mirror e vanno recuperati/verificati prima del training;
-- non sono presenti waveform, shard audio o checkpoint nella cartella locale;
-- la pipeline implementata applica ancora Gilbert–Elliott + bandwidth reduction e deve essere adattata nella Fase 1;
-- il restorer esistente opera su STFT; il backbone waveform è un autoencoder clean e non è ancora un modello di restoration.
+- dataset speaker-disjoint materializzato su Kaggle: 30 h train, 1,2 h validation,
+  1,2 h test;
+- protocollo GE-only verificato e congelato, senza esempi evaluation a perdita zero;
+- gate di overfit waveform audio-only superato: missing-L1 ridotta del 94,7% su 24 clip;
+- prossimo passo: pilot audio-only speaker-disjoint, selezionato solo su validation;
+- test non utilizzato fino al freeze finale.
 
-## Organizzazione
+## Struttura
 
 ```text
-configs/                 Configurazioni riproducibili
-src/speech_restore/      Dati, degradazioni, modelli, loss e training
-scripts/                 Entry point
-notebooks/               Launcher Kaggle e analisi storiche
-tests/                   Test locali veloci
-data/manifests/          Metadati leggeri, non audio
-artifacts/               Piccoli pacchetti di codice storici
+configs/                 Protocollo dati e configurazioni attive
+src/speech_restore/      Dataset, degradazione, modello, loss e utility
+scripts/                 Diagnostica e preparazione dati
+notebooks/               Quattro fasi Kaggle valide
+tests/                   Test locali senza dataset completo
+data/manifests/          Piccole fixture; manifest MVP reali esclusi da Git
+artifacts/               Archivio di codice da caricare su Kaggle
 ```
 
-Il codice VAE/VQ/RVQ e i notebook associati sono conservati come lavoro storico: non fanno parte dell'MVP corrente e non vanno riavviati senza una decisione esplicita.
+Il repository non contiene dataset audio, shard TAR, checkpoint o output di training.
+Questi restano su Kaggle. Non scaricare o avviare training senza concordare sorgente,
+destinazione, costo e artefatti attesi.
 
 ## Sviluppo locale
 
 ```bash
-source .venv/bin/activate
 python -m pytest -q
+ruff check src tests scripts
 ```
 
-I test non richiedono il dataset completo. Prima di scaricare audio occorre concordare sorgente, destinazione assoluta, formato, traffico, spazio e cache. Il training completo resta su Kaggle dopo il superamento dei gate locali e dei pilot.
-
-Vedere `MODELLO.md` per il contratto, `PIPELINE_RICERCA.md` per il piano e `HANDOFF.md` per lo stato operativo.
-
-Per lavorare in coppia o avviare un secondo assistente AI, partire da
-`COLLABORATION_HANDOFF.md` e `GEMINI_START_PROMPT.md`.
+Per iniziare: `MODELLO.md` definisce il contratto, `PIPELINE_RICERCA.md` la sequenza
+scientifica e `HANDOFF.md` lo stato operativo. Per la collaborazione usare
+`COLLABORATION_HANDOFF.md`, `CONTRIBUTING.md` e `GEMINI_START_PROMPT.md`.

@@ -8,7 +8,7 @@ Il task corrente è text-guided packet-loss concealment:
 waveform degradata + maschera temporale + trascrizione corretta -> waveform restaurata
 ```
 
-Il confronto principale contiene soltanto una baseline audio-only e lo stesso sistema, per quanto possibile, condizionato dal testo. VAE, KL, VQ/RVQ, codebook, bitrate, quantizzazione Euclidea/geodetica e modello autoregressivo sono legacy e fuori scope per la prima versione.
+Il confronto principale contiene soltanto una baseline audio-only e lo stesso sistema, per quanto possibile, condizionato dal testo. Codec neurali e quantizzazione non fanno parte di questa versione del progetto.
 
 ## Contratto del batch
 
@@ -25,7 +25,7 @@ ID, fascia, packet-loss realizzato e parametri del generatore sono metadati di l
 
 Solo Gilbert–Elliott temporale con pacchetti da 20 ms e burst correlati. Le fasce mild/medium/severe governano campionamento e aggregazione, ma ogni input produce una sola ricostruzione. La bandwidth reduction non appartiene alla pipeline attiva.
 
-La nuova configurazione è `configs/data/gilbert_elliott_only.json`. La vecchia `configs/data/degradation_protocol.json` resta congelata come riferimento storico.
+La configurazione congelata è `configs/data/gilbert_elliott_only.json`.
 
 ## Composizione dell'output
 
@@ -54,8 +54,9 @@ La loss phase-aware waveform già validata è il punto di partenza: waveform L1,
 
 Le metriche vanno riportate globalmente e nelle regioni mancanti: waveform L1, errori spettrali, spectral convergence e SI-SDR. WER/CER e speaker cosine con modelli congelati entrano dopo i pilot e richiedono audit di dipendenze/licenze.
 
-## Moduli riutilizzati e legacy
+## Moduli attivi
 
-Riutilizzare o adattare: `data/manifest.py`, `data/shards.py`, `data/degradation.py`, `models/waveform_autoencoder.py`, `losses/waveform_codec.py`, `training/metrics.py`, `training/checkpointing.py` e `training/waveform_backbone.py`.
-
-Legacy, preservati ma fuori dalla nuova pipeline: `continuous_vae.py`, `vq_vae.py`, `waveform_vq_vae.py`, le loss VAE/VQ, `waveform_rvq.py`, `train_waveform_rvq.py` e relative config/notebook. Il restorer STFT esistente è una baseline esplorativa, non automaticamente il modello principale.
+La pipeline usa `data/manifest.py`, `data/shards.py`, `data/degradation.py`,
+`models/waveform_autoencoder.py`, `models/waveform_restoration.py`,
+`losses/waveform_codec.py`, `losses/waveform_restoration.py`,
+`training/metrics.py` e `training/checkpointing.py`.

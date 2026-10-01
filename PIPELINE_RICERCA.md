@@ -14,12 +14,12 @@ La trascrizione corretta permette di ricostruire le porzioni mancanti di parlato
 
 ## Fase 0 — riallineamento
 
-- [x] leggere handoff e documenti storici;
+- [x] leggere handoff e verificare lo stato reale;
 - [x] verificare percorso e contenuto reale senza download/training;
 - [x] eseguire test pre-modifica: 27 passati il 18 settembre 2026;
 - [x] aggiornare documenti alla nuova direzione;
-- [x] aggiungere config Gilbert–Elliott-only senza sovrascrivere quella storica;
-- [x] classificare moduli riutilizzabili e legacy;
+- [x] congelare la config Gilbert–Elliott-only;
+- [x] rimuovere dal repository i filoni non appartenenti al progetto corrente;
 - [x] eseguire test post-modifica e registrare l'esito in `HANDOFF.md`.
 
 ### Stato reale rilevante
@@ -38,10 +38,9 @@ La cartella di riferimento è `/Users/francescofratello/Projects/ProjectDL`; il 
    WAV clean/mild/medium/severe sono disponibili; resta la revisione umana d'ascolto
    prima di chiudere il gate.
 
-Il notebook `notebooks/kaggle_03_gilbert_elliott_only.ipynb` è pronto per la verifica
-sui sei shard reali. Non materializza copie degradate: congela protocollo e assegnazioni
-evaluation e genera soltanto piccoli artefatti diagnostici. Il vecchio notebook 03 GE +
-bandwidth reduction resta storico.
+Il notebook `notebooks/kaggle_03_gilbert_elliott_only.ipynb` è stato eseguito sui sei
+shard reali. Non materializza copie degradate: congela protocollo e assegnazioni
+evaluation e genera soltanto piccoli artefatti diagnostici.
 
 L'audit della prima esecuzione ha rilevato degradazioni vuote nel 13–16% dei mild,
 8,6–10,1% dei medium e circa 4% dei severe. Il protocollo ora ricampiona soltanto questi
@@ -60,7 +59,12 @@ La baseline e il gate di overfit sono implementati in
 `notebooks/kaggle_04_waveform_audio_only_overfit.ipynb`. Il subset è composto da 24
 clip bilanciate per severità. Il gate richiede almeno il 50% di riduzione della waveform
 L1 missing-only rispetto a copy-input e errore massimo nullo/quasi nullo sui campioni
-osservati. Il notebook non è ancora stato eseguito su Kaggle.
+osservati. Il notebook è stato eseguito su Kaggle e ha ridotto la missing-L1 del 94,7%
+rispetto a copy-input, con errore massimo zero sui campioni osservati.
+
+Il prossimo artefatto da creare è un nuovo notebook 05 per il pilot waveform
+speaker-disjoint. Non esiste ancora un notebook di full training valido per questa
+pipeline.
 
 ## Fase 3 — audio+text pilot
 

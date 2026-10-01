@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import torch
 
-from speech_restore.training import WaveformRVQTrainer, find_resume_checkpoint, masked_si_sdr
+from speech_restore.training import find_resume_checkpoint, masked_si_sdr
 
 
 def test_masked_si_sdr_prefers_identical_signal() -> None:
@@ -35,15 +35,3 @@ def test_resume_checkpoint_rejects_ambiguity(tmp_path: Path) -> None:
         (folder / "latest.pt").touch()
     with pytest.raises(RuntimeError, match="Ambiguous"):
         find_resume_checkpoint(output, [tmp_path], "latest.pt")
-
-
-def test_rvq_transition_progress_is_clamped() -> None:
-    trainer = object.__new__(WaveformRVQTrainer)
-    trainer.config = {
-        "projection_epochs": 1,
-        "transition_epochs": 1,
-        "prefix_probabilities": [0.1, 0.15, 0.25, 0.5],
-    }
-    trainer.model = type("Model", (), {"num_codebooks": 4})()
-    stage, mix, quantizers = trainer._stage(epoch=1, progress=1.0001)
-    assert (stage, mix, quantizers) == ("transition", 1.0, 4)

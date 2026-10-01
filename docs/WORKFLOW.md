@@ -43,6 +43,6 @@ Use a committed Kaggle version to preserve large outputs and make long jobs repr
 5. Commit the output and record metrics/checkpoint provenance in `HANDOFF.md`.
 6. Download only the best checkpoint and small evidence needed for later analysis.
 
-The reusable command for the completed continuous-backbone stage is
-`scripts/train_waveform_backbone.py`. The same pattern will be used for full RVQ training and the
-restoration experiments.
+Il prossimo launcher Kaggle sarà il pilot audio-only speaker-disjoint basato sul
+restorer waveform corrente. Trainer ed evaluator riutilizzabili verranno implementati
+in `src/speech_restore` prima di creare il notebook della fase 05.
