@@ -1,0 +1,18 @@
+{
+  "batch_size": 4,
+  "epochs": 3,
+  "learning_rate": 0.0003,
+  "model": {
+    "base_channels": 32,
+    "frequency_bins": 257,
+    "latent_dim": 64,
+    "temporal_dropout": 0.1,
+    "temporal_ffn_dim": 256,
+    "temporal_heads": 4,
+    "temporal_layers": 4,
+    "version": "temporal_v2"
+  },
+  "purpose": "generalization pilot before resumed full training",
+  "seed": 20260829,
+  "weight_decay": 0.0001
+}

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geodesic-speech-restoration"
+version = "0.1.0"
+description = "Text-guided speech restoration research pipeline"
+requires-python = ">=3.11"
+dependencies = [
+  "datasets[audio]>=4.0,<5",
+  "huggingface-hub>=0.34,<2",
+  "numpy>=2.0,<3",
+  "soundfile>=0.13,<1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "ruff>=0.12,<1"]
+training = ["torch>=2.7,<3"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100

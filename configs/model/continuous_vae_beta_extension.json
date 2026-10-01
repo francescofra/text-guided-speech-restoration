@@ -1,0 +1,1 @@
+{"beta_candidates":[0.03,0.1],"branch_steps":2000,"beta_warmup_steps":1000,"shared_warmup_checkpoint":"shared_deterministic_warmup.pt","selection_rule":"largest beta with mean_si_sdr_db >= 18, sampled_si_sdr_db >= 15, active_latent_dims >= 8"}

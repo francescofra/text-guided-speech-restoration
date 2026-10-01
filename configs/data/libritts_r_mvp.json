@@ -1,0 +1,30 @@
+{
+  "dataset_id": "mythicinfinity/libritts_r",
+  "hf_config": "clean",
+  "revision": "main",
+  "sample_rate": 24000,
+  "min_duration_s": 1.0,
+  "max_duration_s": 4.0,
+  "seed": 20260827,
+  "splits": {
+    "train": {
+      "source_splits": [
+        "train.clean.100",
+        "train.clean.360"
+      ],
+      "target_hours": 30.0
+    },
+    "validation": {
+      "source_splits": [
+        "dev.clean"
+      ],
+      "target_hours": 1.5
+    },
+    "test": {
+      "source_splits": [
+        "test.clean"
+      ],
+      "target_hours": 1.5
+    }
+  }
+}

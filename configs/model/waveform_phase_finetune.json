@@ -1,0 +1,23 @@
+{
+  "stage": "phase_aware_backbone_gate",
+  "resume_checkpoint": "waveform_autoencoder_gate.pt (optional)",
+  "fallback_warmup_steps": 5000,
+  "fixed_examples": 32,
+  "additional_steps": 3000,
+  "batch_size": 4,
+  "learning_rate": 0.0003,
+  "architecture_changes": false,
+  "loss": {
+    "waveform_l1_weight": 5.0,
+    "log_magnitude_weight": 1.0,
+    "spectral_convergence_weight": 1.0,
+    "complex_stft_weight": 1.0,
+    "fft_sizes": [256, 512, 1024]
+  },
+  "gates": {
+    "minimum_si_sdr_db": 18.0,
+    "minimum_si_sdr_gain_db": 3.0,
+    "maximum_spectral_convergence": 0.2
+  },
+  "external_weights": false
+}

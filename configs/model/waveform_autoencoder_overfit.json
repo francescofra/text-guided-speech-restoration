@@ -1,0 +1,22 @@
+{
+  "stage": "backbone_gate_before_quantization",
+  "sample_rate": 16000,
+  "examples": 32,
+  "steps": 5000,
+  "batch_size": 4,
+  "learning_rate": 0.0003,
+  "base_channels": 16,
+  "latent_dim": 128,
+  "encoder_strides": [2, 4, 5, 8],
+  "total_hop_length": 320,
+  "latent_frames_per_second": 50,
+  "fft_sizes": [256, 512, 1024],
+  "quantization": false,
+  "adversarial_training": false,
+  "external_weights": false,
+  "gates": {
+    "minimum_total_loss_reduction": 0.8,
+    "minimum_si_sdr_db": 18.0,
+    "maximum_spectral_convergence": 0.2
+  }
+}

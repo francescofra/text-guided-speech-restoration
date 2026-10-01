@@ -1,0 +1,45 @@
+{
+  "analysis_only": [
+    "id",
+    "severity",
+    "realized_packet_loss",
+    "generating_parameters"
+  ],
+  "bandwidth_cutoff_hz": {
+    "mild": 6400,
+    "medium": 4000,
+    "severe": 3200
+  },
+  "gilbert_elliott": {
+    "mild": {
+      "loss_rate": 0.05,
+      "mean_burst_packets": 3.0
+    },
+    "medium": {
+      "loss_rate": 0.1,
+      "mean_burst_packets": 5.0
+    },
+    "severe": {
+      "loss_rate": 0.2,
+      "mean_burst_packets": 8.0
+    }
+  },
+  "hop_length": 128,
+  "model_visible": [
+    "degraded_waveform",
+    "degraded_spectrogram_ri",
+    "time_observed",
+    "frequency_observed",
+    "tf_observed",
+    "valid_samples",
+    "text",
+    "lengths"
+  ],
+  "n_fft": 512,
+  "packet_duration_ms": 20,
+  "sample_rate": 16000,
+  "seed": 20260829,
+  "task": "text-guided packet-loss concealment and bandwidth extension",
+  "training": "one random hidden band per example and epoch",
+  "validation_test": "one deterministic hidden band and one reconstruction per ID"
+}

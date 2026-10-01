@@ -1,0 +1,17 @@
+{
+  "task": "text-guided temporal packet-loss concealment",
+  "sample_rate": 16000,
+  "packet_duration_ms": 20,
+  "seed": 20260829,
+  "ensure_at_least_one_lost_packet": true,
+  "maximum_resampling_attempts": 64,
+  "gilbert_elliott": {
+    "mild": {"loss_rate": 0.05, "mean_burst_packets": 3.0},
+    "medium": {"loss_rate": 0.1, "mean_burst_packets": 5.0},
+    "severe": {"loss_rate": 0.2, "mean_burst_packets": 8.0}
+  },
+  "model_visible": ["degraded_waveform", "time_observed", "valid_samples", "text", "lengths"],
+  "analysis_only": ["id", "severity", "realized_packet_loss", "generating_parameters"],
+  "training": "deterministic for example ID, epoch and seed",
+  "validation_test": "deterministic for example ID and seed; one non-empty corruption and one reconstruction per ID"
+}

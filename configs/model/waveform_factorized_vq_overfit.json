@@ -1,0 +1,23 @@
+{
+  "stage": "normalized_factorized_vq_gate",
+  "backbone_checkpoint": "waveform_autoencoder_phase_gate.pt",
+  "fixed_examples": 32,
+  "steps": 6000,
+  "batch_size": 4,
+  "learning_rate": 0.0001,
+  "sample_rate": 16000,
+  "latent_frame_rate": 50,
+  "latent_dim": 128,
+  "code_dim": 8,
+  "codebook_size": 1024,
+  "nominal_bitrate_bps": 500,
+  "commitment_weight": 0.25,
+  "gates": {
+    "minimum_si_sdr_db": 18.0,
+    "maximum_si_sdr_gap_from_continuous_db": 6.0,
+    "minimum_perplexity": 64.0,
+    "minimum_active_codes": 128,
+    "maximum_code_fraction": 0.15
+  },
+  "external_weights": false
+}

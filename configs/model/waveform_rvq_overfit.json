@@ -1,0 +1,28 @@
+{
+  "stage": "waveform_rvq_overfit_gate",
+  "backbone_checkpoint": "waveform_autoencoder_phase_gate.pt",
+  "num_quantizers": 4,
+  "codebook_size_per_quantizer": 1024,
+  "code_dim": 32,
+  "latent_dim": 128,
+  "latent_frame_rate": 50,
+  "rates_bps": [500, 1000, 1500, 2000],
+  "projection_warmup_steps": 2000,
+  "linear_transition_steps": 2000,
+  "hard_quantization_steps": 8000,
+  "hard_stage_prefix_probabilities": [0.1, 0.15, 0.25, 0.5],
+  "batch_size": 4,
+  "learning_rate": 0.0001,
+  "commitment_weight": 0.25,
+  "primary_gate": {
+    "rate_bps": 2000,
+    "minimum_si_sdr_db": 18.0,
+    "maximum_gap_from_backbone_db": 4.0
+  },
+  "codebook_gates": {
+    "minimum_perplexity_per_stage": 32.0,
+    "minimum_active_codes_per_stage": 64,
+    "maximum_code_fraction_per_stage": 0.2
+  },
+  "external_weights": false
+}

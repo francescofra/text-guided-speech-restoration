@@ -1,0 +1,24 @@
+{
+  "stage": "normalized_factorized_vq_soft_to_hard_gate",
+  "backbone_checkpoint": "waveform_autoencoder_phase_gate.pt",
+  "code_dim": 32,
+  "codebook_size": 1024,
+  "projection_warmup_steps": 2000,
+  "linear_transition_steps": 2000,
+  "hard_quantization_steps": 6000,
+  "batch_size": 4,
+  "learning_rate": 0.0001,
+  "latent_dim": 128,
+  "latent_frame_rate": 50,
+  "nominal_bitrate_bps": 500,
+  "commitment_weight": 0.25,
+  "final_inference_quantization_mix": 1.0,
+  "gates": {
+    "minimum_si_sdr_db": 18.0,
+    "maximum_si_sdr_gap_from_original_backbone_db": 6.0,
+    "minimum_perplexity": 64.0,
+    "minimum_active_codes": 128,
+    "maximum_code_fraction": 0.15
+  },
+  "external_weights": false
+}

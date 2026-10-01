@@ -1,0 +1,25 @@
+{
+  "base_channels": 32,
+  "frequency_bins": 257,
+  "latent_dim": 64,
+  "temporal_dropout": 0.1,
+  "temporal_ffn_dim": 256,
+  "temporal_heads": 4,
+  "temporal_layers": 4,
+  "loss": {
+    "complex_weight": 0.5,
+    "compressed_magnitude_weight": 0.5,
+    "missing_weight": 2.0,
+    "spectral_convergence_weight": 1.0,
+    "waveform_weight": 0.5
+  },
+  "model": "AudioOnlyRestorerTemporalV2",
+  "output": "complex_stft_residual",
+  "output_constraint": "hard preservation of observed TF coefficients; residual only in missing bins",
+  "parameter_target": "development baseline; capacity matching applies to joint/separate",
+  "protocol": {
+    "hop_length": 128,
+    "n_fft": 512,
+    "sample_rate": 16000
+  }
+}

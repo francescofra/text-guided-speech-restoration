@@ -1,0 +1,83 @@
+# Pipeline di ricerca — text-guided speech restoration
+
+## Domanda e confronto
+
+La trascrizione corretta permette di ricostruire le porzioni mancanti di parlato meglio del solo contesto acustico, preservando la voce? Il confronto controllato è audio-only contro audio+text. Restano fissi split, degradazioni, backbone audio, decoder, loss, budget, selezione checkpoint e valutazione.
+
+## Perimetro MVP
+
+- LibriTTS-R, clip 1–4 s, mono 16 kHz, split speaker-disjoint;
+- packet-loss temporale Gilbert–Elliott, pacchetti da 20 ms;
+- waveform restoration offline e una ricostruzione per input;
+- nessuna bandwidth reduction, VAE, quantizzazione o matrice joint/separate;
+- nessuna ablation con testo errato, vuoto o scambiato nella prima versione.
+
+## Fase 0 — riallineamento
+
+- [x] leggere handoff e documenti storici;
+- [x] verificare percorso e contenuto reale senza download/training;
+- [x] eseguire test pre-modifica: 27 passati il 18 settembre 2026;
+- [x] aggiornare documenti alla nuova direzione;
+- [x] aggiungere config Gilbert–Elliott-only senza sovrascrivere quella storica;
+- [x] classificare moduli riutilizzabili e legacy;
+- [x] eseguire test post-modifica e registrare l'esito in `HANDOFF.md`.
+
+### Stato reale rilevante
+
+La cartella di riferimento è `/Users/francescofratello/Projects/ProjectDL`; il mirror ChatGPT non è una sorgente operativa. La cartella locale non contiene audio o checkpoint. Il manifest `train.jsonl` disponibile nella copia ispezionata ha 44.493 righe e non coincide con lo stato congelato più recente dichiarato nell'handoff (44.472 esempi); validation e test non sono disponibili localmente. Questo blocca il training serio finché i manifest corretti non vengono recuperati e verificati, ma non blocca sviluppo con fixture.
+
+## Fase 1 — data contract e diagnostica
+
+1. [x] Separare la degradazione temporale dalla bandwidth reduction con API testabile.
+2. [x] Produrre il contratto waveform e maschere, mantenendo metadati fuori dagli input.
+3. [ ] Aggiungere test per determinismo, padding, quota mancante e speaker leakage: i
+   primi tre sono coperti; il controllo sui manifest completi resta sospeso finché non
+   sono disponibili localmente validation e test.
+4. [x] Usare fixture audio sintetiche/locali, senza scaricare il corpus.
+5. [ ] Visualizzare e ascoltare clean/degraded su più durate e burst: la figura SVG e i
+   WAV clean/mild/medium/severe sono disponibili; resta la revisione umana d'ascolto
+   prima di chiudere il gate.
+
+Il notebook `notebooks/kaggle_03_gilbert_elliott_only.ipynb` è pronto per la verifica
+sui sei shard reali. Non materializza copie degradate: congela protocollo e assegnazioni
+evaluation e genera soltanto piccoli artefatti diagnostici. Il vecchio notebook 03 GE +
+bandwidth reduction resta storico.
+
+L'audit della prima esecuzione ha rilevato degradazioni vuote nel 13–16% dei mild,
+8,6–10,1% dei medium e circa 4% dei severe. Il protocollo ora ricampiona soltanto questi
+casi, deterministicamente, fino a ottenere almeno un pacchetto perso. Gli esempi già
+non vuoti mantengono la degradazione precedente. Il notebook 03 contiene un gate che
+richiede zero esempi evaluation senza perdita prima del freeze.
+
+Gate: determinismo riproducibile, padding escluso, maschera coerente con i campioni azzerati, quota mancante misurata e split completi senza speaker condivisi.
+
+## Fase 2 — audio-only pilot
+
+Implementare il restorer waveform con maschera esplicita; overfit su 16–32 clip; confrontare con copy-input missing-only; fare un pilot speaker-disjoint solo dopo il recupero concordato di manifest/audio. Config, history, checkpoint ed esempi restano fuori Git. I gate quantitativi derivano dalla copy baseline e dalla variabilità validation.
+
+La baseline e il gate di overfit sono implementati in
+`models/waveform_restoration.py`, `losses/waveform_restoration.py` e
+`notebooks/kaggle_04_waveform_audio_only_overfit.ipynb`. Il subset è composto da 24
+clip bilanciate per severità. Il gate richiede almeno il 50% di riduzione della waveform
+L1 missing-only rispetto a copy-input e errore massimo nullo/quasi nullo sui campioni
+osservati. Il notebook non è ancora stato eseguito su Kaggle.
+
+## Fase 3 — audio+text pilot
+
+Aggiungere tokenizer versionato, text encoder e un fusion block. Usare stessa inizializzazione audio, dati e budget. Verificare overfit e gradiente non nullo verso il testo; procedere al full training solo con beneficio misurabile.
+
+## Fase 4 — valutazione
+
+Congelare scelte e checkpoint tramite validation, poi aprire il test speaker-disjoint una sola volta. Riportare metriche globali e missing-only, WER/CER, speaker similarity, analisi per burst/quota mancante/severità/speaker, audio e spettrogrammi.
+
+## Criterio di successo
+
+- entrambi i sistemi producono audio valido su speaker non visti;
+- audio-only supera copy-input nelle regioni mancanti;
+- audio+text migliora intelligibilità o errore missing-only;
+- il miglioramento non sacrifica sostanzialmente speaker similarity;
+- dati, config, training, checkpoint e valutazione sono riproducibili.
+
+## Artefatti
+
+Waveform, TAR, checkpoint, cache, feature pesanti, ambienti e output di training non vanno versionati. Prima di ogni download dichiarare URL, destinazione assoluta, formato, traffico, spazio e cache prevista.

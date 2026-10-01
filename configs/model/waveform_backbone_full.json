@@ -1,0 +1,30 @@
+{
+  "stage": "full_phase_aware_waveform_backbone",
+  "training_split": "train_clean_30h",
+  "validation_split": "speaker_disjoint_validation_1.2h",
+  "initialization": "random",
+  "base_channels": 16,
+  "latent_dim": 128,
+  "strides": [2, 4, 5, 8],
+  "latent_frame_rate": 50,
+  "batch_size": 8,
+  "num_workers": 4,
+  "shuffle_buffer": 1024,
+  "maximum_epochs": 20,
+  "early_stopping_patience": 4,
+  "learning_rate": 0.0003,
+  "weight_decay": 0.0001,
+  "loss": {
+    "waveform_l1_weight": 5.0,
+    "log_magnitude_weight": 1.0,
+    "spectral_convergence_weight": 1.0,
+    "complex_stft_weight": 1.0,
+    "fft_sizes": [256, 512, 1024]
+  },
+  "selection_metric": "validation_total_phase_aware_loss",
+  "gates": {
+    "minimum_validation_si_sdr_db": 18.0,
+    "maximum_validation_spectral_convergence": 0.2
+  },
+  "external_weights": false
+}

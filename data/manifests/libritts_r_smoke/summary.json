@@ -1,0 +1,61 @@
+{
+  "config": {
+    "dataset_id": "mythicinfinity/libritts_r",
+    "hf_config": "clean",
+    "max_duration_s": 4.0,
+    "min_duration_s": 1.0,
+    "revision": "main",
+    "sample_rate": 24000,
+    "seed": 20260827,
+    "splits": {
+      "test": {
+        "source_splits": [
+          "test.clean"
+        ],
+        "target_hours": 2.0
+      },
+      "train": {
+        "source_splits": [
+          "train.clean.100",
+          "train.clean.360"
+        ],
+        "target_hours": 30.0
+      },
+      "validation": {
+        "source_splits": [
+          "dev.clean"
+        ],
+        "target_hours": 2.0
+      }
+    }
+  },
+  "splits": {
+    "test": {
+      "chapters": 1,
+      "examples": 3,
+      "hours": 0.0017666666666666668,
+      "max_duration_s": 2.32,
+      "min_duration_s": 1.84,
+      "sha256": "3c197de6cbbbb4208fa93dd5549210dfde321508d312ec982cca457cefc8d764",
+      "speakers": 1
+    },
+    "train": {
+      "chapters": 2,
+      "examples": 4,
+      "hours": 0.0035666666666666668,
+      "max_duration_s": 3.56,
+      "min_duration_s": 2.92,
+      "sha256": "e2786cd2aeb0c5b5547f75987ecde5c7851ec205391cd342c184c9a309d4300f",
+      "speakers": 2
+    },
+    "validation": {
+      "chapters": 1,
+      "examples": 4,
+      "hours": 0.0019222222222222223,
+      "max_duration_s": 2.08,
+      "min_duration_s": 1.12,
+      "sha256": "7c6986e9f508f610571b46298e8bf595ca377c55e648dbc1c68decb2a60b7bd0",
+      "speakers": 1
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "batch_size": 4,
+  "early_stopping_patience": 3,
+  "epochs": 12,
+  "gradient_clip_norm": 5.0,
+  "learning_rate": 0.0003,
+  "model": {
+    "base_channels": 32,
+    "frequency_bins": 257,
+    "latent_dim": 64
+  },
+  "num_workers": 2,
+  "seed": 20260829,
+  "validation_epoch": 0,
+  "weight_decay": 0.0001
+}

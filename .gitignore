@@ -1,0 +1,27 @@
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Local datasets and generated features
+data/audio/
+data/features/
+data/cache/
+# The local MVP manifest copy is incomplete/outdated. Frozen manifests live in
+# the committed Kaggle notebook-02 output and are identified by hashes in docs.
+data/manifests/libritts_r_mvp/
+checkpoints/
+runs/
+outputs/
+
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+
+# macOS and editors
+.DS_Store
+.vscode/

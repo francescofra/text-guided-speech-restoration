@@ -1,0 +1,37 @@
+{
+  "stage": "full_waveform_rvq",
+  "source_backbone": "waveform_backbone_full_best.pt",
+  "base_channels": 16,
+  "latent_dim": 128,
+  "strides": [2, 4, 5, 8],
+  "num_quantizers": 4,
+  "codebook_size": 1024,
+  "code_dim": 32,
+  "commitment_weight": 0.25,
+  "sample_rate": 16000,
+  "batch_size": 8,
+  "num_workers": 4,
+  "shuffle_buffer": 1024,
+  "projection_epochs": 1,
+  "transition_epochs": 1,
+  "hard_epochs": 8,
+  "early_stopping_patience": 2,
+  "learning_rate": 0.0001,
+  "weight_decay": 0.0001,
+  "prefix_probabilities": [0.10, 0.15, 0.25, 0.50],
+  "loss": {
+    "waveform_l1_weight": 5.0,
+    "log_magnitude_weight": 1.0,
+    "spectral_convergence_weight": 1.0,
+    "complex_stft_weight": 1.0,
+    "fft_sizes": [256, 512, 1024]
+  },
+  "selection_metric": "validation_2000bps_reconstruction",
+  "gates": {
+    "minimum_validation_si_sdr_db": 18.0,
+    "maximum_gap_from_continuous_db": 4.0,
+    "minimum_per_codebook_perplexity": 32.0,
+    "minimum_per_codebook_active_codes": 64,
+    "maximum_code_fraction": 0.20
+  }
+}
