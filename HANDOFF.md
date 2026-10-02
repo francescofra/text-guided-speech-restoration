@@ -160,3 +160,8 @@ Il secondo setup ha confermato la correzione Fairseq ed è poi arrivato allo ste
 errore nei dataclass di Hydra 1.0.7. Il notebook applica adesso anche la correzione dei
 nove default Hydra prima di importare Fairseq. Anche questo arresto è avvenuto prima
 del download dei checkpoint.
+
+Il terzo setup ha applicato entrambe le patch, ma l'inizializzatore Fairseq ha passato
+`dataclasses.MISSING` a OmegaConf invece di invocare i nuovi `default_factory`. Il
+notebook corregge ora anche quel lookup, con controllo del frammento atteso e hash
+prima/dopo. L'arresto è ancora precedente al download dei checkpoint.

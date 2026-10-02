@@ -57,6 +57,11 @@ Il secondo tentativo ha superato la patch Fairseq e ha esposto lo stesso problem
 Hydra 1.0.7, dipendenza obbligatoria di quella release. Il setup corregge ora anche i
 nove default annidati di `hydra/conf/__init__.py`, con gli stessi controlli e hash.
 
+Il terzo tentativo ha superato entrambe le modifiche ma `hydra_init` di Fairseq ha
+inoltrato a OmegaConf il sentinel `dataclasses.MISSING`, perché il codice 0.12.2 legge
+solo `Field.default`. Il setup materializza ora `Field.default_factory()` quando
+presente e registra anche l'hash di `fairseq/dataclass/initialize.py`.
+
 ## Leakage da eliminare
 
 Lo script ufficiale calcola HuBERT, codici esterni al gap e d-vector anche dalla
