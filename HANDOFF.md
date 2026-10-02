@@ -150,3 +150,8 @@ Il gate è implementato in `notebooks/kaggle_04d_official_hubert_zero_shot.ipynb
 `wave_unet_pilot_best.pt`, GPU e Internet durante setup/download. Dichiara circa 3,87 GB
 di traffico per i pesi, verifica dimensioni e SHA-256 e non contiene optimizer o loop
 di training. Non progettare il fine-tuning prima di aver esaminato questo risultato.
+
+Il primo setup su Kaggle Python 3.12 si è fermato, prima del download dei checkpoint,
+per il noto errore `dataclass` di Fairseq 0.12.2. Il notebook è stato aggiornato con la
+patch `default_factory` proposta upstream; al prossimo tentativo si può rieseguire
+dall'inizio senza dover recuperare o cancellare asset parziali.

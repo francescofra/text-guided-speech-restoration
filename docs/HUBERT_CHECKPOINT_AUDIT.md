@@ -47,6 +47,12 @@ attribuzione e resta non commerciale per il codice.
 - il codice è stato scritto per Torch 2.0.1/Fairseq e può richiedere adattamenti alla
   versione Python/Torch corrente di Kaggle.
 
+Il primo run su Kaggle Python 3.12 ha confermato il problema noto dei default mutabili
+in Fairseq 0.12.2. Il notebook applica ora, prima dell'import, la migrazione a
+`field(default_factory=...)` proposta upstream per gli undici campi di `FairseqConfig`.
+La patch è verificata elemento per elemento e registra gli hash del file prima e dopo;
+non modifica modello, inferenza o checkpoint.
+
 ## Leakage da eliminare
 
 Lo script ufficiale calcola HuBERT, codici esterni al gap e d-vector anche dalla
