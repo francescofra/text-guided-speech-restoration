@@ -114,3 +114,17 @@ selezione su validation missing-L1 e lo stesso gate statistico della Wave-U-Net.
 checkpoint sono ripristinabili a livello di epoca ed escludono i pesi HuBERT congelati.
 Il confronto con il miglioramento Wave-U-Net del 12,2456% è informativo e non modifica
 il gate preregistrato. Il test resta chiuso.
+
+### Esito pilot 05c frozen-HuBERT
+
+Il pilot è stato eseguito su Tesla T4 ed è terminato per early stopping dopo sette
+epoche. Best epoch: 3; tempo di training 522,1 s; picco VRAM 1,724 GiB. Il miglioramento
+paired missing-L1 rispetto a copy-input è stato −0,443%: non ha raggiunto il minimo del
+5%, il limite inferiore CI95 non è positivo e SI-SDR è regredito. I campioni osservati
+sono rimasti invariati e il test non è stato caricato. Il gate 05c è quindi fallito.
+
+Il risultato mostra che l'architettura entra ampiamente nelle risorse disponibili, ma
+che adapter e decoder addestrati direttamente sul piccolo pilot non generalizzano la
+mappatura da rappresentazioni HuBERT mascherate alla waveform. La Wave-U-Net resta la
+baseline audio-only ufficiale. Non avviare il full training di questa configurazione
+HuBERT né aprire il test.

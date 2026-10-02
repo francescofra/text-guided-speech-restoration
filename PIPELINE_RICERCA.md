@@ -85,10 +85,11 @@ invariati. L'overfit non prova generalizzazione, ma autorizza la progettazione d
 speaker-disjoint HuBERT. Un eventuale risultato negativo del pilot lascerà invariata la
 Wave-U-Net validata.
 
-Il pilot 05c è ora implementato ma non ancora eseguito. Riusa esattamente subset,
-numero massimo di epoche, batch size, loss, scheduler, bootstrap e gate del pilot 05b.
-HuBERT resta congelato e i checkpoint salvano soltanto 6,19 M parametri addestrabili.
-La Wave-U-Net resta il riferimento fino a un risultato speaker-disjoint verificato.
+Il pilot 05c è stato eseguito ed è terminato per early stopping dopo sette epoche. Ha
+ottenuto −0,443% di miglioramento paired missing-L1, CI95 inferiore non positivo e
+regressione SI-SDR; ha preservato i campioni osservati e non ha aperto il test. Il gate
+è fallito. La configurazione frozen-HuBERT diretta non va promossa a full training e la
+Wave-U-Net resta la baseline audio-only ufficiale.
 
 ## Fase 3 — audio+text pilot
 

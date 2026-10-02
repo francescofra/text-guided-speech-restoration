@@ -91,3 +91,9 @@ addestrabili e supportano resume a livello di epoca. Il superamento del 12,2456%
 dalla Wave-U-Net viene riportato come confronto informativo, mentre il gate obbligatorio
 resta miglioramento almeno 5%, CI95 inferiore positivo, SI-SDR non regredito, campioni
 osservati invariati e test mai istanziato.
+
+Il pilot 05c è stato eseguito su Tesla T4 ed è terminato dopo sette epoche: best epoch
+3, 522,1 s, picco VRAM 1,724 GiB. Il miglioramento paired missing-L1 è −0,443%, CI95
+inferiore non positivo e SI-SDR regredito. Campioni osservati e chiusura del test sono
+stati rispettati, ma il gate è fallito. Non procedere al full training di questa
+configurazione.
