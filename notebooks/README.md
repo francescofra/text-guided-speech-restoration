@@ -66,3 +66,13 @@ epoche, resume e selezione sulla missing-L1. Il test non viene istanziato.
 Il gate richiede almeno il 5% di miglioramento relativo su copy-input, limite inferiore
 del bootstrap paired al 95% maggiore di zero, regressione SI-SDR non superiore a 0,1 dB
 e campioni osservati invariati. Esporta anche risultati per esempio e per severità.
+
+## 04c — Fattibilità frozen-HuBERT
+
+`kaggle_04c_hubert_feasibility.ipynb` è un gate concorrente, non un pilot e non accede
+al test. Usa HuBERT Base congelato con masking latente esplicito, tre blocchi contestuali
+addestrabili e un decoder waveform 16 kHz compatto. Prima misura picco VRAM, throughput
+e durata proiettata; interrompe l'esecuzione se supera 14,5 GiB, scende sotto 0,35 step/s
+o proietta oltre dieci ore per 3.000 aggiornamenti. Soltanto dopo esegue l'overfit sulle
+stesse 24 clip dei gate precedenti e richiede almeno il 50% di riduzione missing-L1 con
+campioni osservati invariati. Il checkpoint esclude i 95 M parametri HuBERT congelati.

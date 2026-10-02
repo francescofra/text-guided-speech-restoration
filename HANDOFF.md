@@ -1,6 +1,6 @@
 # Handoff operativo
 
-Aggiornato: 1 ottobre 2026.
+Aggiornato: 2 ottobre 2026.
 
 ## Obiettivo
 
@@ -79,11 +79,26 @@ caricato. Il risultato va considerato inconcludente/negativo, non un gate supera
 La diagnosi è una compressione temporale eccessiva: il bottleneck a 50 frame/s deve
 rigenerare fase e pitch senza skip. È stata quindi introdotta una Wave-U-Net PLC da
 1,85 M parametri, quattro downsampling 2× (16× totale), skip encoder-decoder e contesto
-dilatato non causale. Il prossimo passo operativo è eseguire
-`notebooks/kaggle_05b_wave_unet_pilot.ipynb`: una sola configurazione, 2.048 esempi
-train, 600 validation e fino a 12 epoche. Il gate richiede miglioramento missing-L1
-almeno del 5%, limite inferiore bootstrap paired 95% positivo, regressione SI-SDR non
-oltre 0,1 dB e campioni osservati invariati. Il test non viene istanziato.
+dilatato non causale. Il pilot 05b è stato eseguito su 2.048 esempi train e 600
+validation: miglioramento missing-L1 del 12,25%, CI bootstrap paired 95%
+[10,93%, 13,62%], win fraction 83,5%, campioni osservati invariati e tutti i gate
+superati. I guadagni per severity sono 17,63% mild, 10,57% medium e 6,55% severe. Il
+test non è stato istanziato.
 
 Prima di ogni GPU run: condividere config, budget, metriche, gate, input Kaggle e output
 attesi. Aggiornare questo documento solo con risultati verificabili.
+
+## Candidato frozen-HuBERT — gate preregistrato, non ancora eseguito
+
+Per massimizzare la qualità senza rendere il progetto incompatibile con Kaggle è stato
+aggiunto un candidato basato su HuBERT Base congelato. Il modello usa masking latente
+esplicito, un adapter contestuale a 256 canali e un decoder waveform 16 kHz compatto;
+i campioni osservati vengono ricomposti rigidamente. HuBERT conta circa 95 M parametri
+ma non riceve gradienti; il conteggio addestrabile reale viene registrato dal notebook.
+
+`notebooks/kaggle_04c_hubert_feasibility.ipynb` esegue prima un benchmark breve e
+interrompe il run oltre 14,5 GiB, sotto 0,35 step/s o con oltre dieci ore proiettate per
+3.000 aggiornamenti. Se il benchmark passa, tenta l'overfit sulle stesse 24 clip e
+richiede almeno il 50% di riduzione missing-L1 e zero errore sui campioni osservati. Il
+test non viene caricato. Il run non è ancora stato eseguito e non va descritto come un
+risultato sperimentale.

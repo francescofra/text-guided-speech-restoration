@@ -72,10 +72,18 @@ contesto dilatato non causale. Il gate 04b su 24 clip ha ridotto la missing-L1 d
 esattamente i campioni osservati. Il gate tecnico è quindi superato.
 
 Il pilot 05b usa 2.048 esempi train e 600 validation, fino a 12 epoche con early
-stopping. Il successo richiede almeno il 5% di miglioramento relativo rispetto a
-copy-input, limite inferiore del bootstrap paired al 95% positivo, nessuna regressione
-SI-SDR oltre 0,1 dB e campioni osservati invariati. Il test non viene istanziato. Non
+stopping. È stato completato con un miglioramento missing-L1 del 12,25%, CI bootstrap
+paired 95% [10,93%, 13,62%], win fraction 83,5%, SI-SDR non regredito e campioni
+osservati invariati. Tutti i gate sono passati e il test non è stato istanziato. Non
 esiste ancora un notebook di full training valido per questa pipeline.
+
+Prima del full training viene valutato un candidato più forte ma ancora compatibile con
+Kaggle: HuBERT Base congelato, masking esplicito delle feature mancanti, tre blocchi
+contestuali addestrabili e decoder waveform 16 kHz compatto. Il notebook 04c misura
+prima VRAM e throughput e si interrompe se il run non può concludersi in sicurezza
+entro una sessione. Il successivo overfit sulle stesse 24 clip non costituisce evidenza
+di generalizzazione. Soltanto un gate 04c positivo autorizza la progettazione del pilot
+speaker-disjoint HuBERT; un esito negativo lascia invariata la Wave-U-Net validata.
 
 ## Fase 3 — audio+text pilot
 

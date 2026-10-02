@@ -17,6 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "ruff>=0.12,<1"]
 training = ["torch>=2.7,<3"]
+hubert = ["transformers>=4.45,<6"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
