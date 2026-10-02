@@ -128,3 +128,22 @@ che adapter e decoder addestrati direttamente sul piccolo pilot non generalizzan
 mappatura da rappresentazioni HuBERT mascherate alla waveform. La Wave-U-Net resta la
 baseline audio-only ufficiale. Non avviare il full training di questa configurazione
 HuBERT né aprire il test.
+
+### Audit del sistema HuBERT–HiFi-GAN pubblicato
+
+Il fallimento di 05c non basta a escludere il metodo pubblicato: 05c era una nostra
+architettura semplificata e non usava né le 500 unità HuBERT discrete, né il d-vector
+del parlante, né il generatore HiFi-GAN preaddestrato rilasciato dagli autori. L'audit
+completo è in `docs/HUBERT_CHECKPOINT_AUDIT.md`.
+
+Gli asset minimi ufficiali per inferenza occupano circa 3,87 GB (3,60 GiB), quindi una
+valutazione zero-shot su Kaggle è materialmente fattibile senza training. Il checkpoint
+VCTK pubblicato non usa F0. Tuttavia, lo script dimostrativo ufficiale usa anche la
+waveform pulita per ricavare codici esterni al gap e speaker embedding: questa procedura
+non è ammessa nel nostro protocollo e sovrastimerebbe la qualità in un caso reale.
+
+Il solo esperimento HuBERT ora autorizzato è pertanto un gate zero-shot su 24 clip di
+validation, con checkpoint fissati dagli hash, feature e d-vector calcolati unicamente
+dall'audio degradato, ricomposizione esatta dei campioni osservati e test ancora chiuso.
+Non scaricare i checkpoint né progettare il fine-tuning finché il notebook di questo
+gate e i suoi controlli anti-leakage non sono stati revisionati.

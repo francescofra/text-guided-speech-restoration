@@ -48,3 +48,10 @@ speaker-disjoint è fallito con −0,443% di miglioramento missing-L1 e regressi
 SI-SDR. Non promuovere questa configurazione a full training. Il pilot 05 compresso e
 05c restano risultati negativi; il gate 04b e il pilot 05b della Wave-U-Net sono i
 risultati positivi di riferimento. Il test resta chiuso.
+
+L'audit in `docs/HUBERT_CHECKPOINT_AUDIT.md` distingue 05c dal sistema ufficiale
+preaddestrato. Il prossimo e unico run HuBERT consentito è un gate zero-shot su 24 clip
+di validation: nessun training, checkpoint ufficiali verificati, encoder e speaker
+embedding alimentati esclusivamente dall'audio degradato, campioni osservati ricomposti
+esattamente. Non scaricare gli asset finché il notebook e i controlli anti-leakage non
+sono pronti. Il test non deve essere istanziato.

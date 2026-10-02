@@ -91,6 +91,15 @@ regressione SI-SDR; ha preservato i campioni osservati e non ha aperto il test. 
 è fallito. La configurazione frozen-HuBERT diretta non va promossa a full training e la
 Wave-U-Net resta la baseline audio-only ufficiale.
 
+Un audit successivo ha stabilito che 05c non era una replica del sistema pubblicato.
+Gli autori rilasciano un generatore VCTK preaddestrato basato su 500 unità HuBERT
+discrete e d-vector, utilizzabile in zero-shot con circa 3,87 GB di asset. Prima di
+abbandonare questa famiglia è autorizzato soltanto un gate zero-shot su 24 esempi di
+validation, senza training e senza accesso del modello alla waveform pulita. Lo script
+ufficiale usa informazioni clean durante l'inferenza dimostrativa; tale leakage deve
+essere esplicitamente eliminato. Specifiche e hash sono in
+`docs/HUBERT_CHECKPOINT_AUDIT.md`. Il test resta chiuso.
+
 ## Fase 3 — audio+text pilot
 
 Aggiungere tokenizer versionato, text encoder e un fusion block. Usare stessa inizializzazione audio, dati e budget. Verificare overfit e gradiente non nullo verso il testo; procedere al full training solo con beneficio misurabile.
