@@ -102,7 +102,18 @@ essere esplicitamente eliminato. Specifiche e hash sono in
 
 ## Fase 3 — audio+text pilot
 
-Aggiungere tokenizer versionato, text encoder e un fusion block. Usare stessa inizializzazione audio, dati e budget. Verificare overfit e gradiente non nullo verso il testo; procedere al full training solo con beneficio misurabile.
+La proposta preregistrata è descritta in
+`docs/TEXT_GUIDED_ARCHITECTURE_PROPOSAL.md`: Phoneme-Conditioned Wave-U-Net con
+backbone inizializzato dal checkpoint audio-only, encoder fonetico compatto e fusione
+bidirezionale a 50 Hz. SIEDD/HiCoDD motiva fonemi e contesto bidirezionale, ma non viene
+replicato da zero perché il training pubblicato richiede 550.000 step su GigaSpeech XL
+e due A6000 per circa una settimana.
+
+La fase si divide in 06a (overfit, risorse, gradienti e text sensitivity) e 06b (pilot
+speaker-disjoint sugli stessi 2.048/600 ID di 05b). Il modello deve essere valutato con
+testo corretto, null e shuffled; missing-L1 da sola non basta, quindi WER/CER su
+medium/severe sono metriche obbligatorie. Procedere al full training 06c solo con
+beneficio paired e test ancora chiuso.
 
 ## Fase 4 — valutazione
 

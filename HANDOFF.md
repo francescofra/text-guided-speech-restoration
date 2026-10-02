@@ -171,3 +171,15 @@ Il quarto setup ha superato questi punti ed è poi fallito sul default mutabile
 e soli i campi Fairseq individuati via AST con forma `x: Classe = Classe()` dentro una
 classe `@dataclass`; ogni file viene ricompilato e gli hash vengono registrati. Anche
 questo arresto è avvenuto prima del download dei checkpoint.
+
+## Proposta text-guided successiva
+
+Il paper SIEDD/HiCoDD è direttamente pertinente ma il training pubblicato (DiT 24×1024,
+quattro codebook, 512 step di sampling, 550.000 update su GigaSpeech XL) non è
+riproducibile nel budget. La proposta concreta è quindi PC-Wave-U-Net, documentata in
+`docs/TEXT_GUIDED_ARCHITECTURE_PROPOSAL.md`: backbone Wave-U-Net validato, fonemi,
+percorso semantico bidirezionale a 50 Hz e fusione gated nel bottleneck.
+
+Non implementare ancora il full training. L'ordine è 06a overfit/resource/text-use
+gate, poi 06b sugli stessi split del pilot audio-only. Correct/null/shuffled text e
+WER/CER medium+severe sono necessari per dimostrare che il testo viene realmente usato.
