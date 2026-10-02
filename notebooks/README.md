@@ -76,3 +76,8 @@ e durata proiettata; interrompe l'esecuzione se supera 14,5 GiB, scende sotto 0,
 o proietta oltre dieci ore per 3.000 aggiornamenti. Soltanto dopo esegue l'overfit sulle
 stesse 24 clip dei gate precedenti e richiede almeno il 50% di riduzione missing-L1 con
 campioni osservati invariati. Il checkpoint esclude i 95 M parametri HuBERT congelati.
+
+Il gate è stato eseguito su Tesla T4: 0,766 GiB di picco VRAM, 14,02 micro-step/s e
+6.186.049 parametri addestrabili. L'overfit ha ridotto missing-L1 da 0,087870 a 0,011288
+(−87,2%), portato SI-SDR a 30,96 dB e mantenuto observed max error a zero. Il test non
+è stato caricato. Il risultato autorizza il pilot speaker-disjoint, non il full training.

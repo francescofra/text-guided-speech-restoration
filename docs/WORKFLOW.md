@@ -43,8 +43,8 @@ Use a committed Kaggle version to preserve large outputs and make long jobs repr
 5. Commit the output and record metrics/checkpoint provenance in `HANDOFF.md`.
 6. Download only the best checkpoint and small evidence needed for later analysis.
 
-Il launcher corrente è il gate di fattibilità 04c del candidato frozen-HuBERT. Prima di
-qualunque pilot aggiuntivo deve misurare VRAM e throughput e superare l'overfit sulle
-stesse 24 clip dei gate waveform. Il pilot 05 compresso resta un risultato negativo;
-il gate 04b e il pilot 05b della Wave-U-Net restano risultati positivi di riferimento.
-Un esito negativo di 04c non invalida la Wave-U-Net e non autorizza l'accesso al test.
+Il gate 04c del candidato frozen-HuBERT è superato: risorse ampiamente compatibili con
+Tesla T4 e riduzione missing-L1 dell'87,2% sulle 24 clip fisse. Il prossimo launcher da
+progettare è il pilot speaker-disjoint HuBERT, mantenendo il test chiuso. Il pilot 05
+compresso resta un risultato negativo; il gate 04b e il pilot 05b della Wave-U-Net
+restano i risultati positivi di riferimento per il confronto.

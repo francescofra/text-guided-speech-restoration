@@ -77,13 +77,13 @@ paired 95% [10,93%, 13,62%], win fraction 83,5%, SI-SDR non regredito e campioni
 osservati invariati. Tutti i gate sono passati e il test non è stato istanziato. Non
 esiste ancora un notebook di full training valido per questa pipeline.
 
-Prima del full training viene valutato un candidato più forte ma ancora compatibile con
-Kaggle: HuBERT Base congelato, masking esplicito delle feature mancanti, tre blocchi
-contestuali addestrabili e decoder waveform 16 kHz compatto. Il notebook 04c misura
-prima VRAM e throughput e si interrompe se il run non può concludersi in sicurezza
-entro una sessione. Il successivo overfit sulle stesse 24 clip non costituisce evidenza
-di generalizzazione. Soltanto un gate 04c positivo autorizza la progettazione del pilot
-speaker-disjoint HuBERT; un esito negativo lascia invariata la Wave-U-Net validata.
+Il candidato frozen-HuBERT ha superato il gate 04c su Tesla T4: 6,19 M parametri
+addestrabili, 0,766 GiB di picco VRAM, 14,02 micro-step/s e 0,119 h proiettate per 3.000
+aggiornamenti con accumulo 2. Sulle 24 clip fisse ha ridotto missing-L1 dell'87,2%
+(0,087870 → 0,011288), portato SI-SDR a 30,96 dB e mantenuto i campioni osservati
+invariati. L'overfit non prova generalizzazione, ma autorizza la progettazione del pilot
+speaker-disjoint HuBERT. Un eventuale risultato negativo del pilot lascerà invariata la
+Wave-U-Net validata.
 
 ## Fase 3 — audio+text pilot
 

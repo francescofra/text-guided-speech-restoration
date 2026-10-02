@@ -88,7 +88,7 @@ test non è stato istanziato.
 Prima di ogni GPU run: condividere config, budget, metriche, gate, input Kaggle e output
 attesi. Aggiornare questo documento solo con risultati verificabili.
 
-## Candidato frozen-HuBERT — gate preregistrato, non ancora eseguito
+## Candidato frozen-HuBERT — gate 04c superato
 
 Per massimizzare la qualità senza rendere il progetto incompatibile con Kaggle è stato
 aggiunto un candidato basato su HuBERT Base congelato. Il modello usa masking latente
@@ -96,9 +96,13 @@ esplicito, un adapter contestuale a 256 canali e un decoder waveform 16 kHz comp
 i campioni osservati vengono ricomposti rigidamente. HuBERT conta circa 95 M parametri
 ma non riceve gradienti; il conteggio addestrabile reale viene registrato dal notebook.
 
-`notebooks/kaggle_04c_hubert_feasibility.ipynb` esegue prima un benchmark breve e
-interrompe il run oltre 14,5 GiB, sotto 0,35 step/s o con oltre dieci ore proiettate per
-3.000 aggiornamenti. Se il benchmark passa, tenta l'overfit sulle stesse 24 clip e
-richiede almeno il 50% di riduzione missing-L1 e zero errore sui campioni osservati. Il
-test non viene caricato. Il run non è ancora stato eseguito e non va descritto come un
-risultato sperimentale.
+Il notebook 04c è stato eseguito su una Tesla T4. Il benchmark ha misurato 100.557.761
+parametri totali, 6.186.049 addestrabili, 0,766 GiB di picco VRAM e 14,02 micro-step/s;
+la durata proiettata per 3.000 aggiornamenti con accumulo 2 era 0,119 h. Il gate di
+risorse è quindi superato con ampio margine.
+
+Sulle stesse 24 clip dell'overfit gate, il modello ha ridotto missing-L1 da 0,087870 a
+0,011288 (−87,2%), aumentato SI-SDR da 11,16 a 30,96 dB, ridotto spectral convergence
+da 0,292694 a 0,044446 e mantenuto observed max error a zero. Best update: 2700/3000.
+Il test non è stato caricato. Questo risultato autorizza un pilot speaker-disjoint, ma
+non costituisce ancora evidenza di generalizzazione né di superiorità sulla Wave-U-Net.
