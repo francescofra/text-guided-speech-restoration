@@ -186,6 +186,7 @@ WER/CER medium+severe sono necessari per dimostrare che il testo viene realmente
 
 La fase 06a è implementata in `notebooks/kaggle_06a_text_guided_overfit.ipynb`.
 Il modello conta 6.171.986 parametri con un vocabolario di esempio da 80 simboli,
-carica obbligatoriamente `wave_unet_pilot_best.pt` e usa espeak già presente
-nell'immagine Kaggle per creare `phoneme_cache.json`. Eseguire 06a prima di progettare
+carica obbligatoriamente `wave_unet_pilot_best.pt` e installa espeak-ng nel setup se
+l'immagine Kaggle non lo contiene, per poi creare `phoneme_cache.json`. Internet deve
+quindi essere abilitato. Eseguire 06a prima di progettare
 06b; conservare `summary.json`, `history.json`, `phoneme_cache.json`, curva e checkpoint.
