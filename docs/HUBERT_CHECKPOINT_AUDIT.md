@@ -62,6 +62,13 @@ inoltrato a OmegaConf il sentinel `dataclasses.MISSING`, perché il codice 0.12.
 solo `Field.default`. Il setup materializza ora `Field.default_factory()` quando
 presente e registra anche l'hash di `fairseq/dataclass/initialize.py`.
 
+Il quarto tentativo ha superato l'inizializzazione centrale ed è arrivato alle
+configurazioni dei modelli, dove `TransformerConfig.encoder` presentava lo stesso
+default mutabile. Il setup esegue ora una migrazione generale conservativa prima
+dell'import: tramite AST seleziona soltanto campi diretti di classi `@dataclass` con
+forma annotata `x: Classe = Classe()`, li converte a `field(default_factory=Classe)`,
+ricompila ogni file e registra percorso, numero di campi e hash prima/dopo.
+
 ## Leakage da eliminare
 
 Lo script ufficiale calcola HuBERT, codici esterni al gap e d-vector anche dalla

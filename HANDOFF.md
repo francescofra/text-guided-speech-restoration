@@ -165,3 +165,9 @@ Il terzo setup ha applicato entrambe le patch, ma l'inizializzatore Fairseq ha p
 `dataclasses.MISSING` a OmegaConf invece di invocare i nuovi `default_factory`. Il
 notebook corregge ora anche quel lookup, con controllo del frammento atteso e hash
 prima/dopo. L'arresto è ancora precedente al download dei checkpoint.
+
+Il quarto setup ha superato questi punti ed è poi fallito sul default mutabile
+`TransformerConfig.encoder`. Per evitare patch iterative, il notebook migra ora tutti
+e soli i campi Fairseq individuati via AST con forma `x: Classe = Classe()` dentro una
+classe `@dataclass`; ogni file viene ricompilato e gli hash vengono registrati. Anche
+questo arresto è avvenuto prima del download dei checkpoint.
