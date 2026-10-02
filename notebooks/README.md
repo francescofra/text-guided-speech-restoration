@@ -97,3 +97,16 @@ Il pilot 05c è stato eseguito su Tesla T4 ed è terminato dopo sette epoche: be
 inferiore non positivo e SI-SDR regredito. Campioni osservati e chiusura del test sono
 stati rispettati, ma il gate è fallito. Non procedere al full training di questa
 configurazione.
+
+## 04d — Gate zero-shot del checkpoint HuBERT–HiFi-GAN ufficiale
+
+`kaggle_04d_official_hubert_zero_shot.ipynb` verifica il sistema preaddestrato
+pubblicato dagli autori, che è sostanzialmente diverso dalla configurazione 05c. Scarica
+circa 3,87 GB di asset ufficiali fissati per revisione e SHA-256, carica l'esatto HuBERT
+Large Fairseq, il codebook VCTK a 500 unità, il d-vector e il generatore HiFi-GAN.
+
+Il gate non esegue training e usa 24 esempi di validation, otto per severity. HuBERT e
+speaker encoder ricevono esclusivamente la waveform degradata; il clean viene usato
+solo per le metriche dopo l'inferenza. Il confronto con copy-input e con il checkpoint
+Wave-U-Net avviene sugli stessi esempi. Il test non viene istanziato. Il notebook è
+pronto ma non è ancora stato eseguito su Kaggle.

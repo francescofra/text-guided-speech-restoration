@@ -53,5 +53,6 @@ L'audit in `docs/HUBERT_CHECKPOINT_AUDIT.md` distingue 05c dal sistema ufficiale
 preaddestrato. Il prossimo e unico run HuBERT consentito è un gate zero-shot su 24 clip
 di validation: nessun training, checkpoint ufficiali verificati, encoder e speaker
 embedding alimentati esclusivamente dall'audio degradato, campioni osservati ricomposti
-esattamente. Non scaricare gli asset finché il notebook e i controlli anti-leakage non
-sono pronti. Il test non deve essere istanziato.
+esattamente. Il notebook pronto è `notebooks/kaggle_04d_official_hubert_zero_shot.ipynb`;
+eseguirlo prima di qualsiasi fine-tuning e conservare `summary.json`, la tabella paired
+e gli esempi audio. Il test non deve essere istanziato.

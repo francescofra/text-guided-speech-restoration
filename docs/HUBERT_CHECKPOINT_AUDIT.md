@@ -87,5 +87,7 @@ prima fase da 20–50 mila update è plausibile in una sessione Kaggle da 12 ore
 stima va sostituita con un benchmark di 200 update. Il training originale arriva a
 400.000 step e non è riproducibile integralmente nel budget del progetto.
 
-Non scaricare i 3,87 GB né iniziare fine-tuning prima di avere un notebook zero-shot
-con gate di leakage e hash degli asset.
+Il notebook `notebooks/kaggle_04d_official_hubert_zero_shot.ipynb` implementa questo
+gate, compresi hash, firma degraded-only e confronto paired con Wave-U-Net. Scaricare i
+3,87 GB soltanto durante la sua esecuzione Kaggle; non iniziare fine-tuning prima di
+averne esaminato il risultato.

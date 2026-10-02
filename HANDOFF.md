@@ -145,5 +145,8 @@ non è ammessa nel nostro protocollo e sovrastimerebbe la qualità in un caso re
 Il solo esperimento HuBERT ora autorizzato è pertanto un gate zero-shot su 24 clip di
 validation, con checkpoint fissati dagli hash, feature e d-vector calcolati unicamente
 dall'audio degradato, ricomposizione esatta dei campioni osservati e test ancora chiuso.
-Non scaricare i checkpoint né progettare il fine-tuning finché il notebook di questo
-gate e i suoi controlli anti-leakage non sono stati revisionati.
+Il gate è implementato in `notebooks/kaggle_04d_official_hubert_zero_shot.ipynb` ma non
+è ancora stato eseguito. Richiede il dataset Phase-02, il codice corrente, il checkpoint
+`wave_unet_pilot_best.pt`, GPU e Internet durante setup/download. Dichiara circa 3,87 GB
+di traffico per i pesi, verifica dimensioni e SHA-256 e non contiene optimizer o loop
+di training. Non progettare il fine-tuning prima di aver esaminato questo risultato.
