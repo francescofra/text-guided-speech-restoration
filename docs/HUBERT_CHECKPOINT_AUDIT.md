@@ -53,6 +53,10 @@ in Fairseq 0.12.2. Il notebook applica ora, prima dell'import, la migrazione a
 La patch è verificata elemento per elemento e registra gli hash del file prima e dopo;
 non modifica modello, inferenza o checkpoint.
 
+Il secondo tentativo ha superato la patch Fairseq e ha esposto lo stesso problema in
+Hydra 1.0.7, dipendenza obbligatoria di quella release. Il setup corregge ora anche i
+nove default annidati di `hydra/conf/__init__.py`, con gli stessi controlli e hash.
+
 ## Leakage da eliminare
 
 Lo script ufficiale calcola HuBERT, codici esterni al gap e d-vector anche dalla

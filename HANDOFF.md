@@ -155,3 +155,8 @@ Il primo setup su Kaggle Python 3.12 si è fermato, prima del download dei check
 per il noto errore `dataclass` di Fairseq 0.12.2. Il notebook è stato aggiornato con la
 patch `default_factory` proposta upstream; al prossimo tentativo si può rieseguire
 dall'inizio senza dover recuperare o cancellare asset parziali.
+
+Il secondo setup ha confermato la correzione Fairseq ed è poi arrivato allo stesso
+errore nei dataclass di Hydra 1.0.7. Il notebook applica adesso anche la correzione dei
+nove default Hydra prima di importare Fairseq. Anche questo arresto è avvenuto prima
+del download dei checkpoint.
