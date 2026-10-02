@@ -190,3 +190,13 @@ carica obbligatoriamente `wave_unet_pilot_best.pt` e installa espeak-ng nel setu
 l'immagine Kaggle non lo contiene, per poi creare `phoneme_cache.json`. Internet deve
 quindi essere abilitato. Eseguire 06a prima di progettare
 06b; conservare `summary.json`, `history.json`, `phoneme_cache.json`, curva e checkpoint.
+
+06a è stato eseguito con successo: missing-L1 correct `0,023745`, null `0,023849`,
+shuffled `0,023966`, riduzione sul copy-input 70,3%, observed max error zero, picco
+VRAM 3,62 GiB e pilot proiettato 0,42 ore. Tutti i gate tecnici sono passati; il
+vantaggio correct/null è però piccolo e non costituisce ancora evidenza linguistica.
+
+La fase 06b è implementata in `notebooks/kaggle_06b_text_guided_pilot.ipynb`. Usa gli
+stessi subset di 05b, seleziona il checkpoint solo sulla missing-L1 e calcola WER/CER
+con Whisper Tiny English congelato soltanto alla fine. Il gate richiede correct migliore
+di null e shuffled su medium+severe con evidenza bootstrap; non aprire il test se fallisce.

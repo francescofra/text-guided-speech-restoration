@@ -8,6 +8,14 @@ versionata con espeak, misura uso del testo e risorse e non istanzia mai il test
 Internet deve essere abilitato durante il setup: se l'immagine Kaggle non contiene un
 phonemizer, il notebook installa esplicitamente il piccolo pacchetto `espeak-ng`.
 
+## 06b — Pilot text-guided speaker-disjoint
+
+`kaggle_06b_text_guided_pilot.ipynb` usa gli stessi 2.048/600 ID di 05b, inizializza
+il backbone da `wave_unet_pilot_best.pt` e seleziona il checkpoint sulla missing-L1.
+Soltanto dopo il training scarica Whisper Tiny English congelato alla revisione fissata
+e confronta audio-only, correct, null e shuffled con WER/CER paired su medium+severe.
+Il test non viene istanziato e il full training resta vietato se il gate fallisce.
+
 Questa directory contiene soltanto i notebook validi per il progetto corrente.
 Dataset, shard e checkpoint restano su Kaggle; il codice riutilizzabile appartiene a
 `src/speech_restore` e viene caricato tramite `artifacts/projectdl_training_code.zip`.
