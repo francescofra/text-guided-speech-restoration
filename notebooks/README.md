@@ -1,5 +1,11 @@
 # Pipeline Kaggle
 
+## 06a — Gate text-guided
+
+`kaggle_06a_text_guided_overfit.ipynb` richiede il codice corrente, gli shard della
+fase 02 e il checkpoint validato `wave_unet_pilot_best.pt`. Crea una cache fonetica
+versionata con espeak, misura uso del testo e risorse e non istanzia mai il test.
+
 Questa directory contiene soltanto i notebook validi per il progetto corrente.
 Dataset, shard e checkpoint restano su Kaggle; il codice riutilizzabile appartiene a
 `src/speech_restore` e viene caricato tramite `artifacts/projectdl_training_code.zip`.
