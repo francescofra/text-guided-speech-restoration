@@ -74,3 +74,16 @@ def test_hubert_is_frozen_while_decoder_receives_missing_region_gradients() -> N
     assert all(parameter.grad is None for parameter in model.hubert.parameters())
     assert model.acoustic_projection.weight.grad is not None
     assert model.vocoder.output[1].weight.grad is not None
+
+
+def test_compact_state_excludes_hubert_and_restores_trainable_weights() -> None:
+    model = build_model()
+    state = {
+        name: value.detach().clone() for name, value in model.trainable_state_dict().items()
+    }
+    assert state and not any(name.startswith("hubert.") for name in state)
+    expected = model.acoustic_projection.weight.detach().clone()
+    with torch.no_grad():
+        model.acoustic_projection.weight.zero_()
+    model.load_trainable_state_dict(state)
+    assert torch.equal(model.acoustic_projection.weight, expected)

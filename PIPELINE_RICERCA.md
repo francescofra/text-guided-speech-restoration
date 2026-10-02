@@ -85,6 +85,11 @@ invariati. L'overfit non prova generalizzazione, ma autorizza la progettazione d
 speaker-disjoint HuBERT. Un eventuale risultato negativo del pilot lascerà invariata la
 Wave-U-Net validata.
 
+Il pilot 05c è ora implementato ma non ancora eseguito. Riusa esattamente subset,
+numero massimo di epoche, batch size, loss, scheduler, bootstrap e gate del pilot 05b.
+HuBERT resta congelato e i checkpoint salvano soltanto 6,19 M parametri addestrabili.
+La Wave-U-Net resta il riferimento fino a un risultato speaker-disjoint verificato.
+
 ## Fase 3 — audio+text pilot
 
 Aggiungere tokenizer versionato, text encoder e un fusion block. Usare stessa inizializzazione audio, dati e budget. Verificare overfit e gradiente non nullo verso il testo; procedere al full training solo con beneficio misurabile.

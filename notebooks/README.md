@@ -81,3 +81,13 @@ Il gate è stato eseguito su Tesla T4: 0,766 GiB di picco VRAM, 14,02 micro-step
 6.186.049 parametri addestrabili. L'overfit ha ridotto missing-L1 da 0,087870 a 0,011288
 (−87,2%), portato SI-SDR a 30,96 dB e mantenuto observed max error a zero. Il test non
 è stato caricato. Il risultato autorizza il pilot speaker-disjoint, non il full training.
+
+## 05c — Pilot frozen-HuBERT audio-only speaker-disjoint
+
+`kaggle_05c_hubert_audio_only_pilot.ipynb` usa gli stessi 2.048 ID train e 600 ID
+validation del pilot Wave-U-Net 05b. HuBERT Base è congelato; batch, epoche, scheduler,
+loss, bootstrap e gate restano allineati a 05b. I checkpoint contengono soltanto i pesi
+addestrabili e supportano resume a livello di epoca. Il superamento del 12,2456% ottenuto
+dalla Wave-U-Net viene riportato come confronto informativo, mentre il gate obbligatorio
+resta miglioramento almeno 5%, CI95 inferiore positivo, SI-SDR non regredito, campioni
+osservati invariati e test mai istanziato.

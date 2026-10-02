@@ -106,3 +106,11 @@ Sulle stesse 24 clip dell'overfit gate, il modello ha ridotto missing-L1 da 0,08
 da 0,292694 a 0,044446 e mantenuto observed max error a zero. Best update: 2700/3000.
 Il test non è stato caricato. Questo risultato autorizza un pilot speaker-disjoint, ma
 non costituisce ancora evidenza di generalizzazione né di superiorità sulla Wave-U-Net.
+
+Il pilot autorizzato è implementato in
+`notebooks/kaggle_05c_hubert_audio_only_pilot.ipynb` ma non è ancora stato eseguito.
+Usa gli stessi 2.048 ID train e 600 ID validation di 05b, batch 8, massimo 12 epoche,
+selezione su validation missing-L1 e lo stesso gate statistico della Wave-U-Net. I
+checkpoint sono ripristinabili a livello di epoca ed escludono i pesi HuBERT congelati.
+Il confronto con il miglioramento Wave-U-Net del 12,2456% è informativo e non modifica
+il gate preregistrato. Il test resta chiuso.

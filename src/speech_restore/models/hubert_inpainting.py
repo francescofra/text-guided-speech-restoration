@@ -160,6 +160,28 @@ class HubertInpaintingNetwork(nn.Module):
         self.hubert.eval()
         return self
 
+    def trainable_state_dict(self) -> dict[str, torch.Tensor]:
+        """Return a compact checkpoint without the reproducible frozen encoder."""
+        return {
+            name: value
+            for name, value in self.state_dict().items()
+            if not name.startswith("hubert.")
+        }
+
+    def load_trainable_state_dict(self, state: dict[str, torch.Tensor]) -> None:
+        """Restore a compact checkpoint while retaining loaded HuBERT weights."""
+        unexpected = [name for name in state if name.startswith("hubert.")]
+        if unexpected:
+            raise ValueError("Compact state must not contain frozen HuBERT parameters")
+        incompatible = self.load_state_dict(state, strict=False)
+        if incompatible.unexpected_keys:
+            raise ValueError(f"Unexpected checkpoint keys: {incompatible.unexpected_keys}")
+        non_hubert_missing = [
+            name for name in incompatible.missing_keys if not name.startswith("hubert.")
+        ]
+        if non_hubert_missing:
+            raise ValueError(f"Missing trainable checkpoint keys: {non_hubert_missing}")
+
     @staticmethod
     def _resize_mask(mask: torch.Tensor, frames: int) -> torch.Tensor:
         return F.interpolate(mask[:, None].float(), size=frames, mode="nearest")[:, 0].bool()

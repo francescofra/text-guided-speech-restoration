@@ -44,7 +44,8 @@ Use a committed Kaggle version to preserve large outputs and make long jobs repr
 6. Download only the best checkpoint and small evidence needed for later analysis.
 
 Il gate 04c del candidato frozen-HuBERT è superato: risorse ampiamente compatibili con
-Tesla T4 e riduzione missing-L1 dell'87,2% sulle 24 clip fisse. Il prossimo launcher da
-progettare è il pilot speaker-disjoint HuBERT, mantenendo il test chiuso. Il pilot 05
-compresso resta un risultato negativo; il gate 04b e il pilot 05b della Wave-U-Net
-restano i risultati positivi di riferimento per il confronto.
+Tesla T4 e riduzione missing-L1 dell'87,2% sulle 24 clip fisse. Il launcher corrente è
+`kaggle_05c_hubert_audio_only_pilot.ipynb`, pilot speaker-disjoint con test chiuso e
+checkpoint compatti. Il pilot 05 compresso resta un risultato negativo; il gate 04b e
+il pilot 05b della Wave-U-Net restano i risultati positivi di riferimento finché 05c
+non produce evidenza verificata.
