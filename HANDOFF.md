@@ -1,6 +1,6 @@
 # Handoff operativo
 
-Aggiornato: 2 ottobre 2026.
+Aggiornato: 3 ottobre 2026.
 
 ## Obiettivo
 
@@ -200,3 +200,30 @@ La fase 06b è implementata in `notebooks/kaggle_06b_text_guided_pilot.ipynb`. U
 stessi subset di 05b, seleziona il checkpoint solo sulla missing-L1 e calcola WER/CER
 con Whisper Tiny English congelato soltanto alla fine. Il gate richiede correct migliore
 di null e shuffled su medium+severe con evidenza bootstrap; non aprire il test se fallisce.
+
+### Esito pilot 06b text-guided (PC-Wave-U-Net)
+
+Il pilot speaker-disjoint 06b è stato eseguito su GPU Kaggle (1813,2 s, 6.819.026 parametri,
+12 epoche su 2.048 ID train, valutazione su 600 ID validation con best epoch 11 / index 10).
+
+I gate acustici sono passati:
+- missing-L1 correct (0,078162) non regredisce rispetto ad audio-only (0,080058, miglioramento del 2,37%);
+- SI-SDR non regredisce (14,67 dB contro 14,30 dB di audio-only reference);
+- campioni osservati rigorosamente preservati (observed max error = 0,0).
+
+I gate linguistici ASR sono invece falliti:
+- WER overall: audio-only 24,43%, correct 23,91%, null 23,85%, shuffled 23,89%;
+- CER overall: audio-only 15,48%, correct 14,91%, null 14,87%, shuffled 14,91%;
+- WER severe: audio-only 39,34%, correct 37,65%, null 37,43%, shuffled 37,57%;
+- correct vs null (medium+severe): riduzione assoluta WER −0,10%, CI95 [−0,27%, 0,0%];
+- correct vs shuffled (medium+severe): riduzione assoluta WER −0,03%, CI95 [−0,10%, 0,0%];
+- limite inferiore bootstrap paired CI95 non positivo per alcuna metrica linguistica.
+
+Il gate 06b è fallito ed è registrato come risultato negativo valido:
+il lieve miglioramento complessivo rispetto alla baseline acustica (24,43% → 23,91% WER)
+è dovuto al fine-tuning aggiuntivo del backbone acustico e non all'uso dell'informazione fonetica,
+dato che le condizioni null e shuffled ottengono prestazioni indistinguibili.
+La cross-attention globale a 50 Hz non riesce a veicolare l'informazione fonetica precisa nei gap
+locali senza un allineamento temporale esplicito (forced alignment).
+In conformità con il protocollo preregistrato: il full training 06c resta bloccato e il test set chiuso.
+
