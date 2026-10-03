@@ -115,6 +115,14 @@ testo corretto, null e shuffled; missing-L1 da sola non basta, quindi WER/CER su
 medium/severe sono metriche obbligatorie. Procedere al full training 06c solo con
 beneficio paired e test ancora chiuso.
 
+Il pilot 06b è stato eseguito su GPU Kaggle: gate acustici superati (missing-L1 ridotta del
+2,37% rispetto ad audio-only reference, SI-SDR 14,67 dB, campioni osservati intatti), ma
+gate linguistici ASR non superati (nessun vantaggio statisticamente significativo di correct
+rispetto a null o shuffled su medium+severe; CI95 bootstrap per WER/CER non positivo).
+Il risultato è registrato come risultato negativo valido; il full training 06c non viene avviato
+e il test set rimane chiuso.
+
+
 ## Fase 4 — valutazione
 
 Congelare scelte e checkpoint tramite validation, poi aprire il test speaker-disjoint una sola volta. Riportare metriche globali e missing-only, WER/CER, speaker similarity, analisi per burst/quota mancante/severità/speaker, audio e spettrogrammi.
