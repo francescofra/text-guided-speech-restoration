@@ -25,6 +25,8 @@
   "semantic_stride": 20,
   "dropout": 0.1,
   "maximum_phoneme_tokens": 192,
+  "minimum_phoneme_vocabulary": 20,
+  "maximum_phoneme_vocabulary": 256,
   "fft_sizes": [256, 512, 1024],
   "missing_waveform_weight": 5.0,
   "waveform_weight": 1.0,

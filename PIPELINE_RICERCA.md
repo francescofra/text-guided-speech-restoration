@@ -122,6 +122,12 @@ rispetto a null o shuffled su medium+severe; CI95 bootstrap per WER/CER non posi
 Il risultato è registrato come risultato negativo valido; il full training 06c non viene avviato
 e il test set rimane chiuso.
 
+Un audit successivo ha rilevato che i 6.819.026 parametri del run corrispondono a un
+vocabolario di 3.450 unità, troppo grande per essere fonetico. Il tokenizer v1 non è
+quindi riutilizzabile. La versione v2 usa mnemonici espeak ASCII e un gate obbligatorio
+di 20–256 simboli; validarla senza training prima di progettare forced alignment o
+ripetere il pilot.
+
 
 ## Fase 4 — valutazione
 

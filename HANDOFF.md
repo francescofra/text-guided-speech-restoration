@@ -227,3 +227,16 @@ La cross-attention globale a 50 Hz non riesce a veicolare l'informazione fonetic
 locali senza un allineamento temporale esplicito (forced alignment).
 In conformità con il protocollo preregistrato: il full training 06c resta bloccato e il test set chiuso.
 
+### Audit tokenizer dopo 06b
+
+Il conteggio di 6.819.026 parametri implica un vocabolario di 3.450 token, incompatibile
+con un inventario fonetico inglese. La pipeline v1 con `--ipa=3` ha quindi prodotto
+unità troppo frammentate o aggregate e 06b non costituisce un test affidabile del
+conditioning a livello di fonema. Il risultato negativo resta valido per quella
+configurazione, ma non va generalizzato a un modello fonetico corretto.
+
+La pipeline v2 usa i mnemonici ASCII di espeak (`-x --sep=_`), fonemizza ogni parola
+separatamente, inserisce `<wb>`, riusa una cache per parola e impone un vocabolario tra
+20 e 256 simboli. I notebook 06a/06b stampano cinque esempi e si arrestano prima del
+training se il gate fallisce. Prima di qualunque nuova run GPU, eseguire 06a soltanto
+fino alla cella della cache fonetica e conservare dimensione, versione ed esempi.
