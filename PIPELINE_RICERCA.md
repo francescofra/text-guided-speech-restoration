@@ -128,6 +128,12 @@ quindi riutilizzabile. La versione v2 usa mnemonici espeak ASCII e un gate obbli
 di 20–256 simboli; validarla senza training prima di progettare forced alignment o
 ripetere il pilot.
 
+Il tokenizer v2 ha superato l'audit con 73 simboli. Prima di modificare il restorer,
+la fase 06a2 esegue un audit oracle su 24 clip train con un phoneme recognizer CTC
+congelato: copertura delle etichette, successo dell'allineamento, confidenza e numero
+di esempi in cui un fonema risulta interamente cancellato. Nessun training e nessun
+accesso a validation/test sono autorizzati in questa fase.
+
 
 ## Fase 4 — valutazione
 

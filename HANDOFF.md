@@ -240,3 +240,10 @@ separatamente, inserisce `<wb>`, riusa una cache per parola e impone un vocabola
 20 e 256 simboli. I notebook 06a/06b stampano cinque esempi e si arrestano prima del
 training se il gate fallisce. Prima di qualunque nuova run GPU, eseguire 06a soltanto
 fino alla cella della cache fonetica e conservare dimensione, versione ed esempi.
+
+L'audit v2 è passato su Kaggle: espeak-ng 1.51, vocabolario di 73 simboli ed esempi
+correttamente segmentati; il modello torna a circa 6,17 M parametri. Non ripetere il
+training 06a. Il passo successivo è `notebooks/kaggle_06a2_oracle_alignment_audit.ipynb`:
+usa il checkpoint fonetico CTC Meta congelato, allinea 24 clip train pulite e misura
+quali fonemi sono coperti dai burst. Non addestra il restorer e non istanzia validation
+o test. Conservare `summary.json` e `oracle_alignment_audit.jsonl`.

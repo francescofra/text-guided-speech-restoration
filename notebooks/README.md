@@ -16,6 +16,13 @@ Soltanto dopo il training scarica Whisper Tiny English congelato alla revisione 
 e confronta audio-only, correct, null e shuffled con WER/CER paired su medium+severe.
 Il test non viene istanziato e il full training resta vietato se il gate fallisce.
 
+## 06a2 — Audit forced alignment oracle
+
+`kaggle_06a2_oracle_alignment_audit.ipynb` usa un phoneme recognizer CTC congelato
+su 24 clip train per produrre intervalli fonetici oracle e misurare l'intersezione con
+i burst. Non addestra il restorer e non carica validation o test. Il gate verifica
+copertura del vocabolario, successo, confidenza e presenza di fonemi interamente persi.
+
 Questa directory contiene soltanto i notebook validi per il progetto corrente.
 Dataset, shard e checkpoint restano su Kaggle; il codice riutilizzabile appartiene a
 `src/speech_restore` e viene caricato tramite `artifacts/projectdl_training_code.zip`.

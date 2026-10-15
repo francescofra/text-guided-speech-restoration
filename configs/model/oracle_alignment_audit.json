@@ -1,0 +1,13 @@
+{
+  "stage": "oracle_phoneme_alignment_audit",
+  "sample_rate": 16000,
+  "examples_per_severity": 8,
+  "total_examples": 24,
+  "aligner_model": "facebook/wav2vec2-lv-60-espeak-cv-ft",
+  "aligner_revision": "92b233dd7e9c553d5fd01a18c643bc0d9a385dfd",
+  "maximum_unknown_phone_fraction": 0.0,
+  "minimum_alignment_success_fraction": 0.95,
+  "minimum_mean_token_probability": 0.01,
+  "minimum_examples_with_fully_missing_phone": 3,
+  "seed": 20260829
+}
