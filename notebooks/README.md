@@ -133,3 +133,10 @@ speaker encoder ricevono esclusivamente la waveform degradata; il clean viene us
 solo per le metriche dopo l'inferenza. Il confronto con copy-input e con il checkpoint
 Wave-U-Net avviene sugli stessi esempi. Il test non viene istanziato. Il notebook è
 pronto ma non è ancora stato eseguito su Kaggle.
+
+## 06a3 — Audit allineamento da audio degradato
+
+`kaggle_06a3_degraded_alignment_audit.ipynb` confronta, sugli stessi 24 esempi train,
+l'allineamento ottenibile dall'input degradato con l'oracle ottenuto dall'audio pulito.
+È il gate di deployability necessario prima del pilot con conditioning fonetico temporale:
+non esegue training e non istanzia validation o test.

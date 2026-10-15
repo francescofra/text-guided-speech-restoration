@@ -134,6 +134,13 @@ congelato: copertura delle etichette, successo dell'allineamento, confidenza e n
 di esempi in cui un fonema risulta interamente cancellato. Nessun training e nessun
 accesso a validation/test sono autorizzati in questa fase.
 
+L'audit 06a2 è passato (24/24 allineamenti, confidenza media 0,807868, 15 esempi con
+fonemi completamente mancanti). Poiché usa audio pulito, non è ancora una procedura
+disponibile in inferenza. La fase 06a3 confronta quindi l'allineamento forzato ricavato
+dall'audio degradato con l'oracle sugli stessi esempi train, usando errore dei midpoint,
+IoU degli span e un'analisi separata dei fonemi interamente mancanti. Solo il superamento
+di questo gate autorizza il pilot con conditioning fonetico temporale.
+
 
 ## Fase 4 — valutazione
 

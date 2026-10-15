@@ -247,3 +247,13 @@ training 06a. Il passo successivo è `notebooks/kaggle_06a2_oracle_alignment_aud
 usa il checkpoint fonetico CTC Meta congelato, allinea 24 clip train pulite e misura
 quali fonemi sono coperti dai burst. Non addestra il restorer e non istanzia validation
 o test. Conservare `summary.json` e `oracle_alignment_audit.jsonl`.
+
+06a2 è passato su 24/24 clip: unknown-phone fraction zero, probabilità media 0,807868
+e 15 esempi con almeno un fonema interamente mancante (mild 3/8, medium 4/8,
+severe 8/8; 50 fonemi completamente mancanti in totale). Questo dimostra che il testo
+contiene informazione non recuperabile dall'input, ma l'allineamento oracle usa il target
+pulito e non è disponibile in inferenza. Prima di addestrare il restorer temporale eseguire
+`notebooks/kaggle_06a3_degraded_alignment_audit.ipynb`: confronta gli span prodotti
+dall'audio degradato con l'oracle sugli stessi 24 esempi train. Il pilot è autorizzato
+solo se i gate di errore temporale, IoU, confidenza e successo passano; validation e test
+restano chiusi.
