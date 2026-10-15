@@ -141,6 +141,11 @@ dall'audio degradato con l'oracle sugli stessi esempi train, usando errore dei m
 IoU degli span e un'analisi separata dei fonemi interamente mancanti. Solo il superamento
 di questo gate autorizza il pilot con conditioning fonetico temporale.
 
+La fase 06a4 congela il backbone audio-only validato e addestra soltanto un ramo locale
+embedding–convoluzioni–FiLM alimentato dalla mappa fonetica ottenuta in 06a3. Il gate
+correct/null/shuffled deve dimostrare un vantaggio causale del testo prima di spendere
+GPU sul pilot speaker-disjoint; il test resta chiuso.
+
 
 ## Fase 4 — valutazione
 

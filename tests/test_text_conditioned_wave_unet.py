@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from speech_restore.models import PhonemeConditionedWaveUNet
+from speech_restore.models import PhonemeConditionedWaveUNet, TemporallyAlignedPhonemeWaveUNet
 from speech_restore.text import PhonemeVocabulary, collate_phoneme_sequences
 
 
@@ -67,4 +67,37 @@ def test_text_path_receives_missing_region_gradients() -> None:
     output.restored_waveform[~observed].abs().mean().backward()
     assert model.phoneme_embedding.weight.grad is not None
     assert model.semantic_blocks[0].cross_attention.in_proj_weight.grad is not None
+    assert model.gate_logit.grad is not None
+
+
+def test_temporally_aligned_model_preserves_audio_and_uses_local_phones() -> None:
+    torch.manual_seed(23)
+    model = TemporallyAlignedPhonemeWaveUNet(
+        vocabulary_size=12,
+        pad_id=0,
+        base_channels=2,
+        levels=2,
+        block_dilations=(1,),
+        context_dilations=(1,),
+        phoneme_dimension=8,
+        conditioning_layers=2,
+        dropout=0.0,
+    )
+    clean = torch.randn(2, 640).tanh()
+    lengths = torch.tensor([640, 590])
+    valid = torch.arange(640)[None, :] < lengths[:, None]
+    observed = valid.clone()
+    observed[:, 160:400] = False
+    degraded = clean.masked_fill(~observed, 0)
+    first_ids = torch.full_like(degraded, 6, dtype=torch.long)
+    second_ids = first_ids.clone()
+    second_ids[:, 160:400] = 9
+    first = model(degraded, observed, valid, first_ids, lengths)
+    second = model(degraded, observed, valid, second_ids, lengths)
+    assert torch.equal(first.restored_waveform[observed], degraded[observed])
+    assert torch.count_nonzero(first.restored_waveform[~valid]) == 0
+    assert not torch.equal(first.predicted_waveform, second.predicted_waveform)
+    second.restored_waveform[~observed & valid].abs().mean().backward()
+    assert model.phoneme_embedding.weight.grad is not None
+    assert model.film.weight.grad is not None
     assert model.gate_logit.grad is not None

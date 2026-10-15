@@ -140,3 +140,11 @@ pronto ma non è ancora stato eseguito su Kaggle.
 l'allineamento ottenibile dall'input degradato con l'oracle ottenuto dall'audio pulito.
 È il gate di deployability necessario prima del pilot con conditioning fonetico temporale:
 non esegue training e non istanzia validation o test.
+
+## 06a4 — Gate text-use con allineamento temporale
+
+`kaggle_06a4_temporally_aligned_overfit.ipynb` riusa gli span deployable prodotti da
+06a3 e congela il checkpoint Wave-U-Net di 05b. Addestra soltanto il piccolo ramo di
+conditioning locale su 24 esempi train. Il gate richiede un vantaggio preregistrato del
+testo corretto sia su null sia su shuffled, oltre a gradienti, risorse e preservazione
+esatta dei campioni osservati. Non carica validation o test.

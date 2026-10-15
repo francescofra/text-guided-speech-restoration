@@ -257,3 +257,11 @@ pulito e non è disponibile in inferenza. Prima di addestrare il restorer tempor
 dall'audio degradato con l'oracle sugli stessi 24 esempi train. Il pilot è autorizzato
 solo se i gate di errore temporale, IoU, confidenza e successo passano; validation e test
 restano chiusi.
+
+Il passo implementato successivo è 06a4: un `TemporallyAlignedPhonemeWaveUNet` colloca
+gli embedding fonetici sugli span ricavati dall'audio degradato e li fonde localmente
+nel bottleneck tramite FiLM gated. In `kaggle_06a4_temporally_aligned_overfit.ipynb`
+il backbone 05b resta congelato e vengono addestrati solo embedding/conv/FiLM sui 24
+esempi train già auditati. Per autorizzare il pilot servono almeno +2% correct vs null
+e +1% correct vs shuffled in missing-L1, oltre ai gate tecnici. Il notebook richiede
+come input anche `degraded_alignment_audit.jsonl`; validation e test restano chiusi.

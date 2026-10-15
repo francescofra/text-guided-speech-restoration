@@ -3,7 +3,10 @@ from .hubert_inpainting import (
     HubertInpaintingNetwork,
     HubertInpaintingOutput,
 )
-from .text_conditioned_wave_unet import PhonemeConditionedWaveUNet
+from .text_conditioned_wave_unet import (
+    PhonemeConditionedWaveUNet,
+    TemporallyAlignedPhonemeWaveUNet,
+)
 from .waveform_autoencoder import Snake1d, WaveformAutoencoder, WaveformAutoencoderOutput
 from .waveform_restoration import (
     WaveformInpaintingNetwork,
@@ -17,6 +20,7 @@ __all__ = [
     "HubertInpaintingOutput",
     "PhonemeConditionedWaveUNet",
     "Snake1d",
+    "TemporallyAlignedPhonemeWaveUNet",
     "WaveUNetInpaintingNetwork",
     "WaveformAutoencoder",
     "WaveformAutoencoderOutput",
