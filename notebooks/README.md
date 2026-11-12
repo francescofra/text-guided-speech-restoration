@@ -16,6 +16,13 @@ Soltanto dopo il training scarica Whisper Tiny English congelato alla revisione 
 e confronta audio-only, correct, null e shuffled con WER/CER paired su medium+severe.
 Il test non viene istanziato e il full training resta vietato se il gate fallisce.
 
+## 06a2 — Audit forced alignment oracle
+
+`kaggle_06a2_oracle_alignment_audit.ipynb` usa un phoneme recognizer CTC congelato
+su 24 clip train per produrre intervalli fonetici oracle e misurare l'intersezione con
+i burst. Non addestra il restorer e non carica validation o test. Il gate verifica
+copertura del vocabolario, successo, confidenza e presenza di fonemi interamente persi.
+
 Questa directory contiene soltanto i notebook validi per il progetto corrente.
 Dataset, shard e checkpoint restano su Kaggle; il codice riutilizzabile appartiene a
 `src/speech_restore` e viene caricato tramite `artifacts/projectdl_training_code.zip`.
@@ -126,3 +133,18 @@ speaker encoder ricevono esclusivamente la waveform degradata; il clean viene us
 solo per le metriche dopo l'inferenza. Il confronto con copy-input e con il checkpoint
 Wave-U-Net avviene sugli stessi esempi. Il test non viene istanziato. Il notebook è
 pronto ma non è ancora stato eseguito su Kaggle.
+
+## 06a3 — Audit allineamento da audio degradato
+
+`kaggle_06a3_degraded_alignment_audit.ipynb` confronta, sugli stessi 24 esempi train,
+l'allineamento ottenibile dall'input degradato con l'oracle ottenuto dall'audio pulito.
+È il gate di deployability necessario prima del pilot con conditioning fonetico temporale:
+non esegue training e non istanzia validation o test.
+
+## 06a4 — Gate text-use con allineamento temporale
+
+`kaggle_06a4_temporally_aligned_overfit.ipynb` riusa gli span deployable prodotti da
+06a3 e congela il checkpoint Wave-U-Net di 05b. Addestra soltanto il piccolo ramo di
+conditioning locale su 24 esempi train. Il gate richiede un vantaggio preregistrato del
+testo corretto sia su null sia su shuffled, oltre a gradienti, risorse e preservazione
+esatta dei campioni osservati. Non carica validation o test.

@@ -15,7 +15,7 @@ class PhonemeVocabulary:
     """Immutable mapping for whitespace-separated phoneme sequences."""
 
     tokens: tuple[str, ...]
-    version: str = "projectdl-phonemes-v1"
+    version: str = "projectdl-espeak-ascii-phonemes-v2"
 
     def __post_init__(self) -> None:
         if self.tokens[: len(SPECIAL_TOKENS)] != SPECIAL_TOKENS:
