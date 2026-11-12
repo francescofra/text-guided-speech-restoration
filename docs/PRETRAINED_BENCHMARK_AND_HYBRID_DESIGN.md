@@ -18,8 +18,10 @@ Empirical results on the 2,048-train / 600-validation speaker-disjoint split (`s
 
 ## 2. In-Gap Boundary-Aligned & Hybrid Architecture (`pretrained_restoration.py`)
 
-To achieve superior performance on **both** waveform fidelity (`missing_l1`, `SI-SDR`) **and** perceptual/linguistic quality (`missing_spectral_l1`, `missing_envelope_l1`, `Whisper WER/CER`) while maintaining **strict zero clean-audio leakage** and **`observed_max_error == 0.0`**, `src/speech_restore/models/pretrained_restoration.py` implements a four-stage **in-gap operator** (`in_gap_boundary_align_and_blend`) applied strictly on missing samples `~time_observed & valid_samples`:
+To achieve superior performance on **both** waveform fidelity (`missing_l1`, `SI-SDR`) **and** perceptual/linguistic quality (`missing_spectral_l1`, `missing_envelope_l1`, `Whisper WER/CER`) while maintaining **strict zero clean-audio leakage** and **`observed_max_error == 0.0`**, `src/speech_restore/models/pretrained_restoration.py` implements a five-stage **in-gap operator** (`in_gap_boundary_align_and_blend`) applied strictly on missing samples `~time_observed & valid_samples`:
 
+0. **Observed-Collar Group-Delay Lag & Polarity Alignment**:
+   Neural vocoders (`HiFi-GAN`, `Vocos`, `Vocoder_DWO-L1`) and resamplers introduce a small fractional/integer group delay ($\tau \in [-16, +16]$ samples $= \pm 1\text{ ms}$) and occasional carrier polarity inversion relative to the input waveform. For each burst $[s, e)$, the operator correlates the raw pretrained output against `degraded_waveform` **exclusively on the surrounding observed collars** $[s - W_{\text{collar}}, s) \cup [e, e + W_{\text{collar}}]$ (`time_observed == True`, zero clean leakage) to estimate and compensate the exact sample lag $\tau^*$ and carrier sign $p^* \in \{-1, +1\}$.
 1. **Observed-Context Local DC & RMS Matching**:
    For each contiguous missing burst $[s, e)$, only the surrounding **observed** samples in $[s - W_{\text{ctx}}, e + W_{\text{ctx}}]$ ($W_{\text{ctx}} = 800$ samples $= 50\text{ ms}$) are inspected to match DC offset and local RMS energy (clamped in $[0.25, 3.5]$).
 2. **Carrier Polarity Alignment**:

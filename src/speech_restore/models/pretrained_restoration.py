@@ -172,6 +172,7 @@ def in_gap_boundary_align_and_blend(
     wave_unet_prediction: torch.Tensor | None = None,
     context_window_samples: int = 800,
     edge_ramp_samples: int = 64,
+    max_lag_samples: int = 16,
     hybrid_short_burst_samples: int = 320,
     hybrid_long_burst_samples: int = 1600,
     max_pretrained_weight: float = 0.85,
@@ -202,17 +203,55 @@ def in_gap_boundary_align_and_blend(
 
     for b in range(batch_size):
         valid_len = int(valid_samples[b].sum().item())
+        raw_full = pretrained_prediction[b, :valid_len].float()
+        obs_full = degraded_waveform[b, :valid_len].float()
+        obs_mask_full = time_observed[b, :valid_len]
         bursts = find_missing_bursts(time_observed[b], valid_len)
         for start, end in bursts:
             length = end - start
             if length <= 0:
                 continue
-            cand = predicted[b, start:end].float().clone()
             anchor = (
                 wave_unet_prediction[b, start:end].float()
                 if wave_unet_prediction is not None
                 else None
             )
+
+            # 0. Observed-collar lag & polarity alignment (compensates vocoder group delay)
+            best_lag = 0
+            best_sign = 1.0
+            collar_w = min(240, context_window_samples // 2)
+            c_left = max(0, start - collar_w)
+            c_right = min(valid_len, end + collar_w)
+            collar_indices = torch.cat(
+                (
+                    torch.arange(c_left, start, device=raw_full.device),
+                    torch.arange(end, c_right, device=raw_full.device),
+                )
+            )
+            if collar_indices.numel() > 0:
+                collar_indices = collar_indices[obs_mask_full.index_select(0, collar_indices)]
+
+            if align_polarity and max_lag_samples >= 0 and collar_indices.numel() >= 16:
+                ref_collar = obs_full.index_select(0, collar_indices)
+                ref_centered = ref_collar - ref_collar.mean()
+                ref_norm = ref_centered.norm().clamp_min(epsilon)
+                best_corr = -1.0
+                for lag in range(-max_lag_samples, max_lag_samples + 1):
+                    shifted_idx = (collar_indices + lag).clamp(0, valid_len - 1)
+                    cand_collar = raw_full.index_select(0, shifted_idx)
+                    cand_centered = cand_collar - cand_collar.mean()
+                    cand_norm = cand_centered.norm().clamp_min(epsilon)
+                    corr = float((ref_centered * cand_centered).sum() / (ref_norm * cand_norm))
+                    if abs(corr) > best_corr and abs(corr) > 0.15:
+                        best_corr = abs(corr)
+                        best_lag = lag
+                        best_sign = -1.0 if corr < 0.0 else 1.0
+
+            gap_indices = (
+                torch.arange(start, end, device=raw_full.device) + best_lag
+            ).clamp(0, valid_len - 1)
+            cand = best_sign * raw_full.index_select(0, gap_indices).clone()
 
             # 1. Local DC & RMS matching from observed surrounding context only
             ctx_left = max(0, start - context_window_samples)
@@ -228,13 +267,13 @@ def in_gap_boundary_align_and_blend(
                 if float(cand_rms) > 1e-4 and float(obs_rms) > 1e-4:
                     if anchor is not None:
                         anchor_rms = (anchor - anchor.mean()).square().mean().sqrt()
-                        target_rms = 0.5 * obs_rms + 0.5 * anchor_rms
+                        target_rms = 0.65 * obs_rms + 0.35 * anchor_rms
                     else:
-                        target_rms = 0.85 * obs_rms
+                        target_rms = 0.95 * obs_rms
                     gain = (target_rms / cand_rms.clamp_min(epsilon)).clamp(0.25, 3.5)
                     cand = cand_centered * gain + obs_mean
 
-            # 2. Polarity alignment against phase-locked anchor when vocoder flips sign
+            # 2. Polarity fallback check against phase-locked anchor inside the gap
             if align_polarity and anchor is not None and length >= 8:
                 edge = min(length // 2, max(16, edge_ramp_samples))
                 edge_indices = torch.cat(
