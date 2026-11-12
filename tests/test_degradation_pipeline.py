@@ -156,7 +156,7 @@ def test_waveform_mask_svg_marks_missing_regions(tmp_path: Path) -> None:
     output = tmp_path / "diagnostic.svg"
 
     write_waveform_mask_svg(output, clean, {"test": (degraded, observed)})
-    svg = output.read_text()
+    svg = output.read_text(encoding="utf-8")
     assert "Gilbert–Elliott temporal loss diagnostic" in svg
     assert 'class="missing"' in svg
     assert 'class="wave"' in svg

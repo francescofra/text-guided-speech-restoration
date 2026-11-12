@@ -265,3 +265,20 @@ il backbone 05b resta congelato e vengono addestrati solo embedding/conv/FiLM su
 esempi train già auditati. Per autorizzare il pilot servono almeno +2% correct vs null
 e +1% correct vs shuffled in missing-L1, oltre ai gate tecnici. Il notebook richiede
 come input anche `degraded_alignment_audit.jsonl`; validation e test restano chiusi.
+
+In parallelo, per confrontare la baseline 05b con modelli generativi pretrained ad alta
+capacità senza violare i vincoli anti-leakage né `observed_max_error == 0.0`, sono stati
+introdotti:
+- `src/speech_restore/models/pretrained_restoration.py` (resampling bandlimited
+  16 kHz <-> 24 kHz, proiezione maschere frame-level, allineamento in-gap di RMS/polarità
+  e continuità ai bordi, fusione ibrida adattiva Wave-U-Net + Pretrained);
+- `src/speech_restore/training/benchmark.py` (metriche spettrali ed envelope
+  phase-invariant missing-only, bootstrap paired verso `copy-input` e verso `05b`,
+  generazione leaderboard unificata);
+- `notebooks/kaggle_05d_unipase_pretrained_pilot.ipynb` (benchmark audio-only UniPASE
+  `DeWavLM-Omni` + ibrido su 600 validation) e
+  `notebooks/kaggle_06c_f5tts_pretrained_text_guided_pilot.ipynb` (benchmark audio+text
+  `F5-TTS` Flow-Matching + ibrido con controlli `correct`/`null`/`shuffled` su 600
+  validation);
+- `docs/PRETRAINED_BENCHMARK_AND_HYBRID_DESIGN.md` e `scripts/package_code.py`.
+Il test set resta chiuso in tutti gli esperimenti.
