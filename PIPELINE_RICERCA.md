@@ -146,6 +146,16 @@ embedding–convoluzioni–FiLM alimentato dalla mappa fonetica ottenuta in 06a3
 correct/null/shuffled deve dimostrare un vantaggio causale del testo prima di spendere
 GPU sul pilot speaker-disjoint; il test resta chiuso.
 
+Le fasi 05d (`notebooks/kaggle_05d_unipase_pretrained_pilot.ipynb`) e 06c
+(`notebooks/kaggle_06c_f5tts_pretrained_text_guided_pilot.ipynb`) affiancano al ramo
+Wave-U-Net un benchmark controllato di modelli generativi pretrained (UniPASE
+`DeWavLM-Omni` audio-only a 16 kHz e `F5-TTS` Flow-Matching audio+text a 24 kHz con
+controlli `correct`/`null`/`shuffled`) e una fusione ibrida boundary-aware in-gap
+(`src/speech_restore/models/pretrained_restoration.py`) con il checkpoint `05b`. Tutte
+le varianti sono confrontate sugli stessi 600 esempi validation di 05b tramite
+`src/speech_restore/training/benchmark.py` (metriche waveform, spettrali phase-invariant
+nelle regioni mancanti e WER/CER Whisper Tiny), senza mai aprire il test set.
+
 
 ## Fase 4 — valutazione
 

@@ -148,3 +148,22 @@ non esegue training e non istanzia validation o test.
 conditioning locale su 24 esempi train. Il gate richiede un vantaggio preregistrato del
 testo corretto sia su null sia su shuffled, oltre a gradienti, risorse e preservazione
 esatta dei campioni osservati. Non carica validation o test.
+
+## 05d — Benchmark pretrained audio-only (UniPASE DeWavLM-Omni) e ibrido
+
+`kaggle_05d_unipase_pretrained_pilot.ipynb` valuta il modello pretrained a 16 kHz
+`Xiaobin-Rong/unipase` (`DeWavLM-Omni` + `Adapter` + `Vocoder_DWO-L1`) sugli stessi 600
+esempi di validation del pilot 05b (`seed=20260829`, epoch 0), sia in versione
+`unipase_aligned` sia in versione ibrida boundary-aware `unipase_hybrid_wave_unet` con il
+checkpoint `wave_unet_pilot_best.pt`. Riporta metriche waveform (`missing_l1`, `SI-SDR`),
+metriche spettrali phase-invariant nelle regioni mancanti (`missing_spectral_l1`,
+`missing_envelope_l1`) e WER/CER con Whisper Tiny congelato. Il test non viene istanziato.
+
+## 06c — Benchmark pretrained text-guided (F5-TTS Flow-Matching) e ibrido
+
+`kaggle_06c_f5tts_pretrained_text_guided_pilot.ipynb` valuta `SWivid/F5-TTS`
+(`F5TTS_v1_Base` + `Vocos`) per infilling non-autoregressivo multi-burst guidato dal
+testo sugli stessi 600 esempi validation di 05b. Confronta `copy_input`, `wave_unet_05b`,
+`f5_tts_correct` e le tre condizioni controllate dell'ibrido (`f5_hybrid_correct`,
+`f5_hybrid_null`, `f5_hybrid_shuffled`) con bootstrap paired su metriche acustiche,
+spettrali missing-only e WER/CER Whisper Tiny. Il test resta chiuso.
