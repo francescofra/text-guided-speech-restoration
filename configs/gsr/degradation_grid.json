@@ -1,0 +1,38 @@
+{
+  "name": "gsr_3regime_grid_v1",
+  "sample_rate": 16000,
+  "seed": 20260829,
+  "regime_probabilities": [0.25, 0.35, 0.40],
+  "regimes": {
+    "mild": {
+      "description": "Additive colored/white noise (SNR 5-15 dB) + mild synthetic reverb",
+      "snr_db_range": [5.0, 15.0],
+      "reverb_rt60_range": [0.15, 0.35],
+      "reverb_wet_range": [0.15, 0.35],
+      "lowpass_cutoff_hz": null,
+      "clip_percentile_range": null,
+      "time_mask_ratio_range": null,
+      "time_mask_block_ms_range": null
+    },
+    "severe": {
+      "description": "Heavy noise (SNR -5 to 0 dB) + 4 kHz low-pass filter + clipping",
+      "snr_db_range": [-5.0, 0.0],
+      "reverb_rt60_range": null,
+      "reverb_wet_range": null,
+      "lowpass_cutoff_hz": 4000.0,
+      "clip_percentile_range": [0.65, 0.85],
+      "time_mask_ratio_range": null,
+      "time_mask_block_ms_range": null
+    },
+    "extreme": {
+      "description": "Severe + contiguous time-masking/packet-loss (20-30% zeroed in 100-300 ms blocks)",
+      "snr_db_range": [-5.0, 0.0],
+      "reverb_rt60_range": null,
+      "reverb_wet_range": null,
+      "lowpass_cutoff_hz": 4000.0,
+      "clip_percentile_range": [0.65, 0.85],
+      "time_mask_ratio_range": [0.20, 0.30],
+      "time_mask_block_ms_range": [100.0, 300.0]
+    }
+  }
+}
