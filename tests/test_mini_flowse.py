@@ -179,3 +179,31 @@ def test_mini_flowse_audio_only_and_trainer_resume(tmp_path: Path) -> None:
     assert (tmp_path / "run" / "best.pt").is_file()
     assert (tmp_path / "run" / "latest.pt").is_file()
     assert (tmp_path / "run" / "history.json").is_file()
+
+
+def test_x1_residual_ode_recovers_mel_degraded_when_delta_zero() -> None:
+    cfg = MiniFlowSEConfig(
+        hidden_dim=32,
+        depth=1,
+        heads=4,
+        ff_dim=64,
+        time_dim=32,
+        use_text=False,
+        use_wavlm=False,
+        prediction_type="x1",
+    )
+    model = MiniFlowSE(cfg)
+    with torch.no_grad():
+        model.final_proj.weight.zero_()
+        model.final_proj.bias.zero_()
+    model.eval()
+
+    t = torch.arange(8_000, dtype=torch.float32) / 16_000.0
+    wav = (0.3 * torch.sin(2 * torch.pi * 440.0 * t)).unsqueeze(0)
+    obs = torch.ones_like(wav, dtype=torch.bool)
+    valid = torch.ones_like(wav, dtype=torch.bool)
+
+    pred_mel, deg_mel, _, _ = model.sample_mel(
+        wav, obs, valid, nfe_steps=10, cfg_scale=0.0, sway_coef=0.0, solver="midpoint", seed=7
+    )
+    assert float((pred_mel - deg_mel).abs().mean()) < 1e-2

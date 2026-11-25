@@ -57,15 +57,16 @@ class MiniFlowSEConfig:
     vocos_sample_rate: int = 24_000
     vocos_n_fft: int = 1024
     vocos_hop_length: int = 256
-    mel_mean: float = -5.5
-    mel_std: float = 2.5
+    mel_mean: float = -1.75
+    mel_std: float = 3.85
     sigma_min: float = 1e-4
+    prediction_type: str = "x1"
     audio_time_mask_prob: float = 0.70
     audio_time_mask_ratio: tuple[float, float] = (0.20, 0.30)
     audio_time_mask_block_ms: tuple[float, float] = (100.0, 300.0)
     text_dropout_prob: float = 0.20
-    masked_loss_weight: float = 2.0
-    time_sampling: str = "logit_normal"
+    masked_loss_weight: float = 2.5
+    time_sampling: str = "uniform"
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> MiniFlowSEConfig:
@@ -144,8 +145,8 @@ class VocosMelExtractor(nn.Module):
         n_fft: int = 1024,
         hop_length: int = 256,
         n_mels: int = 100,
-        mel_mean: float = -5.5,
-        mel_std: float = 2.5,
+        mel_mean: float = -1.75,
+        mel_std: float = 3.85,
         vocos_feature_extractor: nn.Module | None = None,
     ) -> None:
         super().__init__()
@@ -542,7 +543,7 @@ class MiniFlowSE(nn.Module):
         encoded = self.text_encoder(emb, src_key_padding_mask=phoneme_padding)
         return encoded, phoneme_padding
 
-    def predict_velocity(
+    def _forward_backbone(
         self,
         x_t: torch.Tensor,
         t: torch.Tensor,
@@ -553,8 +554,7 @@ class MiniFlowSE(nn.Module):
         ssl_cond: torch.Tensor | None = None,
         phoneme_feats: torch.Tensor | None = None,
         phoneme_padding: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        """Predict OT-CFM velocity field ``v_theta(x_t, t | audio, text)`` with shape ``[B, n_mels, T]``."""
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         obs_float = cond_observed.to(x_t.dtype).unsqueeze(1)  # [B, 1, T]
         masked_mel = torch.where(
             cond_observed.unsqueeze(1),
@@ -590,7 +590,80 @@ class MiniFlowSE(nn.Module):
                 phoneme_feats=phoneme_feats,
                 phoneme_padding=phoneme_padding,
             )
-        velocity = self.final_proj(self.final_norm(h)).transpose(1, 2)  # [B, n_mels, T]
+        out = self.final_proj(self.final_norm(h)).transpose(1, 2)  # [B, n_mels, T]
+        return out, obs_float
+
+    def predict_x1(
+        self,
+        x_t: torch.Tensor,
+        t: torch.Tensor,
+        mel_cond: torch.Tensor,
+        cond_observed: torch.Tensor,
+        *,
+        valid_frames: torch.Tensor | None = None,
+        ssl_cond: torch.Tensor | None = None,
+        phoneme_feats: torch.Tensor | None = None,
+        phoneme_padding: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Predict clean normalized Log-Mel ``x1_hat`` with residual skip on observed frames."""
+        delta, obs_float = self._forward_backbone(
+            x_t,
+            t,
+            mel_cond,
+            cond_observed,
+            valid_frames=valid_frames,
+            ssl_cond=ssl_cond,
+            phoneme_feats=phoneme_feats,
+            phoneme_padding=phoneme_padding,
+        )
+        # Residual skip anchors observed frames to mel_degraded; masked frames synthesize from scratch
+        x1_hat = obs_float * mel_cond.to(delta.dtype) + delta
+        if valid_frames is not None:
+            x1_hat = x1_hat * valid_frames.to(x1_hat.dtype).unsqueeze(1)
+        return x1_hat
+
+    def predict_velocity(
+        self,
+        x_t: torch.Tensor,
+        t: torch.Tensor,
+        mel_cond: torch.Tensor,
+        cond_observed: torch.Tensor,
+        *,
+        valid_frames: torch.Tensor | None = None,
+        ssl_cond: torch.Tensor | None = None,
+        phoneme_feats: torch.Tensor | None = None,
+        phoneme_padding: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Predict OT-CFM velocity field ``v_theta(x_t, t | audio, text)`` with shape ``[B, n_mels, T]``."""
+        if self.config.prediction_type == "x1":
+            x1_hat = self.predict_x1(
+                x_t,
+                t,
+                mel_cond,
+                cond_observed,
+                valid_frames=valid_frames,
+                ssl_cond=ssl_cond,
+                phoneme_feats=phoneme_feats,
+                phoneme_padding=phoneme_padding,
+            )
+            one_minus_sigma = 1.0 - self.config.sigma_min
+            t_view = t.view(-1, 1, 1).to(x_t.dtype)
+            denom = (1.0 - one_minus_sigma * t_view).clamp_min(1e-3)
+            velocity = (x1_hat - one_minus_sigma * x_t) / denom
+            if valid_frames is not None:
+                velocity = velocity * valid_frames.to(velocity.dtype).unsqueeze(1)
+            return velocity
+
+        velocity, _ = self._forward_backbone(
+            x_t,
+            t,
+            mel_cond,
+            cond_observed,
+            valid_frames=valid_frames,
+            ssl_cond=ssl_cond,
+            phoneme_feats=phoneme_feats,
+            phoneme_padding=phoneme_padding,
+        )
         if valid_frames is not None:
             velocity = velocity * valid_frames.to(velocity.dtype).unsqueeze(1)
         return velocity
@@ -749,41 +822,55 @@ class MiniFlowSE(nn.Module):
         x_t = (1.0 - (1.0 - sigma) * t_view) * x0 + t_view * mel_clean
         target_v = mel_clean - (1.0 - sigma) * x0
 
-        pred_v = self.predict_velocity(
-            x_t,
-            t,
-            mel_degraded,
-            cond_observed,
-            valid_frames=valid_frames,
-            ssl_cond=ssl_cond,
-            phoneme_feats=phoneme_feats,
-            phoneme_padding=phoneme_pad,
-        )
+        if self.config.prediction_type == "x1":
+            pred_x1 = self.predict_x1(
+                x_t,
+                t,
+                mel_degraded,
+                cond_observed,
+                valid_frames=valid_frames,
+                ssl_cond=ssl_cond,
+                phoneme_feats=phoneme_feats,
+                phoneme_padding=phoneme_pad,
+            )
+            diff = pred_x1 - mel_clean
+            frame_loss = (diff.abs() + 0.5 * diff.square()).mean(dim=1)  # [B, T]
+        else:
+            pred_v = self.predict_velocity(
+                x_t,
+                t,
+                mel_degraded,
+                cond_observed,
+                valid_frames=valid_frames,
+                ssl_cond=ssl_cond,
+                phoneme_feats=phoneme_feats,
+                phoneme_padding=phoneme_pad,
+            )
+            frame_loss = (pred_v - target_v).square().mean(dim=1)  # [B, T]
 
-        # Frame-wise MSE weighted higher on time-masked / missing frames
-        frame_mse = (pred_v - target_v).square().mean(dim=1)  # [B, T]
+        # Weight loss higher on time-masked / missing frames to prevent modality collapse
         masked_frames = (~cond_observed) & valid_frames
         observed_frames = cond_observed & valid_frames
 
         weights = torch.where(
             masked_frames,
-            torch.full_like(frame_mse, self.config.masked_loss_weight),
-            torch.ones_like(frame_mse),
+            torch.full_like(frame_loss, self.config.masked_loss_weight),
+            torch.ones_like(frame_loss),
         )
-        weights = weights * valid_frames.to(frame_mse.dtype)
-        total_loss = (frame_mse * weights).sum() / weights.sum().clamp_min(1.0)
+        weights = weights * valid_frames.to(frame_loss.dtype)
+        total_loss = (frame_loss * weights).sum() / weights.sum().clamp_min(1.0)
 
         masked_count = masked_frames.sum()
         masked_loss = (
-            (frame_mse * masked_frames.to(frame_mse.dtype)).sum() / masked_count.clamp_min(1)
+            (frame_loss * masked_frames.to(frame_loss.dtype)).sum() / masked_count.clamp_min(1)
             if int(masked_count.item()) > 0
-            else torch.zeros((), device=device, dtype=frame_mse.dtype)
+            else torch.zeros((), device=device, dtype=frame_loss.dtype)
         )
         obs_count = observed_frames.sum()
         observed_loss = (
-            (frame_mse * observed_frames.to(frame_mse.dtype)).sum() / obs_count.clamp_min(1)
+            (frame_loss * observed_frames.to(frame_loss.dtype)).sum() / obs_count.clamp_min(1)
             if int(obs_count.item()) > 0
-            else torch.zeros((), device=device, dtype=frame_mse.dtype)
+            else torch.zeros((), device=device, dtype=frame_loss.dtype)
         )
         masked_frac = float(masked_count.float() / valid_frames.sum().clamp_min(1).float())
         return MiniFlowSELossOutput(
@@ -798,7 +885,7 @@ class MiniFlowSE(nn.Module):
     def _build_time_schedule(
         nfe_steps: int,
         device: torch.device,
-        sway_coef: float = -1.0,
+        sway_coef: float = 0.0,
     ) -> torch.Tensor:
         u = torch.linspace(0.0, 1.0, nfe_steps + 1, device=device)
         if sway_coef != 0.0:
@@ -817,9 +904,9 @@ class MiniFlowSE(nn.Module):
         phoneme_ids: torch.Tensor | None = None,
         phoneme_padding: torch.Tensor | None = None,
         *,
-        nfe_steps: int = 8,
+        nfe_steps: int = 10,
         cfg_scale: float = 1.5,
-        sway_coef: float = -1.0,
+        sway_coef: float = 0.0,
         solver: str = "midpoint",
         seed: int | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -927,7 +1014,7 @@ class MiniFlowSE(nn.Module):
         """Convert normalized Mel back to 16 kHz waveform using frozen Vocos."""
         if self.vocos is None:
             raise RuntimeError("A frozen Vocos model must be attached to decode Mel to waveform")
-        mel_raw = self.mel_extractor.denormalize(mel_norm.float())
+        mel_raw = self.mel_extractor.denormalize(mel_norm.float()).clamp(-16.2, 5.0)
         wav_24k = self.vocos.decode(mel_raw)
         if wav_24k.ndim == 3:
             wav_24k = wav_24k.squeeze(1)
@@ -948,9 +1035,9 @@ class MiniFlowSE(nn.Module):
         phoneme_ids: torch.Tensor | None = None,
         phoneme_padding: torch.Tensor | None = None,
         *,
-        nfe_steps: int = 8,
+        nfe_steps: int = 10,
         cfg_scale: float = 1.5,
-        sway_coef: float = -1.0,
+        sway_coef: float = 0.0,
         solver: str = "midpoint",
         seed: int | None = 20_260_829,
     ) -> MiniFlowSERestoreOutput:
