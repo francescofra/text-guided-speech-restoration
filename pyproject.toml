@@ -18,6 +18,15 @@ dependencies = [
 dev = ["pytest>=8,<9", "ruff>=0.12,<1"]
 training = ["torch>=2.7,<3"]
 hubert = ["transformers>=4.45,<6"]
+gsr = [
+  "g2p-en>=2.1",
+  "pesq>=0.0.4",
+  "pystoi>=0.4.1",
+  "scipy>=1.11",
+  "torchaudio>=2.1",
+  "transformers>=4.45,<6",
+  "vocos>=0.1.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

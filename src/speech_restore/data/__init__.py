@@ -13,6 +13,18 @@ from .degradation import (
     degrade,
 )
 from .diagnostics import MissingRegionSummary, summarize_missing_regions, write_waveform_mask_svg
+from .gsr_degradation import (
+    DEFAULT_GSR_CONFIG,
+    GSR_REGIMES,
+    GSRDegradationConfig,
+    GSRDegradationResult,
+    GSRRegime,
+    GSRRegimeConfig,
+    GSRSpeechShardDataset,
+    apply_gsr_degradation,
+    choose_gsr_regime,
+    collate_gsr_batch,
+)
 from .shards import (
     CleanSpeechShardDataset,
     SpeechShardDataset,
@@ -23,18 +35,28 @@ from .shards import (
 
 __all__ = [
     "BANDWIDTH_CUTOFF_HZ",
+    "DEFAULT_GSR_CONFIG",
     "DEFAULT_PROTOCOL",
     "GE_PRESETS",
+    "GSR_REGIMES",
     "SEVERITIES",
     "CleanSpeechShardDataset",
     "DegradationProtocol",
     "DegradationResult",
+    "GSRDegradationConfig",
+    "GSRDegradationResult",
+    "GSRRegime",
+    "GSRRegimeConfig",
+    "GSRSpeechShardDataset",
     "MissingRegionSummary",
     "Severity",
     "SpeechShardDataset",
     "apply_gilbert_elliott",
+    "apply_gsr_degradation",
+    "choose_gsr_regime",
     "choose_severity",
     "collate_clean_speech_batch",
+    "collate_gsr_batch",
     "collate_speech_batch",
     "degrade",
     "deterministic_subset_ids",

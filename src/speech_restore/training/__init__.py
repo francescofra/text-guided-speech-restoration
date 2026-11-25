@@ -6,6 +6,25 @@ from .benchmark import (
     paired_bootstrap_model_comparison,
 )
 from .checkpointing import CheckpointState, find_resume_checkpoint, load_checkpoint, save_checkpoint
+from .gsr_eval import (
+    GSREvaluationOptions,
+    UTMOSScorer,
+    WhisperTranscriber,
+    compute_pesq_score,
+    compute_stoi_score,
+    evaluate_gsr_model,
+    export_gsr_evaluation_results,
+    log_spectral_distance_db,
+    merge_ablation_csvs,
+)
+from .gsr_trainer import (
+    GSRTrainConfig,
+    ModelEMA,
+    evaluate_gsr_validation_loss,
+    fit_mini_flowse,
+    save_gsr_checkpoint,
+    train_gsr_epoch,
+)
 from .metrics import masked_si_sdr
 from .restoration import (
     build_restoration_components,
@@ -25,17 +44,30 @@ from .text_metrics import (
 
 __all__ = [
     "CheckpointState",
+    "GSREvaluationOptions",
+    "GSRTrainConfig",
+    "ModelEMA",
+    "UTMOSScorer",
+    "WhisperTranscriber",
     "aggregate_error_rates",
     "build_comparison_leaderboard",
     "build_restoration_components",
+    "compute_pesq_score",
+    "compute_stoi_score",
     "edit_distance",
     "error_counts",
     "evaluate_candidate_records",
+    "evaluate_gsr_model",
+    "evaluate_gsr_validation_loss",
     "evaluate_paired_restoration",
     "evaluate_restoration",
+    "export_gsr_evaluation_results",
     "find_resume_checkpoint",
+    "fit_mini_flowse",
     "load_checkpoint",
+    "log_spectral_distance_db",
     "masked_si_sdr",
+    "merge_ablation_csvs",
     "missing_region_envelope_l1",
     "missing_region_log_spectral_l1",
     "move_restoration_batch",
@@ -44,5 +76,7 @@ __all__ = [
     "paired_bootstrap_missing_l1",
     "paired_bootstrap_model_comparison",
     "save_checkpoint",
+    "save_gsr_checkpoint",
+    "train_gsr_epoch",
     "train_restoration_epoch",
 ]
