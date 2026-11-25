@@ -117,3 +117,49 @@ def test_gsr_shard_dataset_and_collate(tmp_path: Path) -> None:
         batch = collate_gsr_batch(items)
         assert batch["model_inputs"]["degraded_waveform"].shape == batch["targets"]["clean_waveform"].shape
         assert batch["analysis_metadata"]["regime"] == [regime, regime]
+
+
+def test_gsr_unpacked_directory_shards(tmp_path: Path) -> None:
+    import hashlib
+
+    manifests_dir = tmp_path / "manifests"
+    shard_dir = tmp_path / "shards" / "train-00000"
+    manifests_dir.mkdir()
+    shard_dir.mkdir(parents=True)
+
+    rows = []
+    for idx in range(2):
+        wav = _sine_wave(1.5).numpy().astype(np.float32)
+        buf = io.BytesIO()
+        sf.write(buf, wav, 16_000, format="FLAC")
+        raw = buf.getvalue()
+        member = f"spk0/utt_{idx}.flac"
+        out_file = shard_dir / member
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        out_file.write_bytes(raw)
+        rows.append(
+            {
+                "id": f"utt_{idx}",
+                "text_normalized": "unpacked kaggle shard test",
+                "materialized_audio": {
+                    "shard": "train-00000.tar",
+                    "member": member,
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                },
+            }
+        )
+    (manifests_dir / "train.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+    )
+
+    ds = GSRSpeechShardDataset(
+        tmp_path,
+        "train",
+        training=True,
+        shuffle_buffer=1,
+        gsr_config=DEFAULT_GSR_CONFIG,
+        forced_regime="extreme",
+    )
+    items = list(ds)
+    assert len(items) == 2
+    assert all(item["regime"] == "extreme" for item in items)

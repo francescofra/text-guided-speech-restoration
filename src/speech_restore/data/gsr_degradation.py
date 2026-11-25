@@ -404,7 +404,7 @@ def apply_gsr_degradation(
 
 
 class GSRSpeechShardDataset(SpeechShardDataset):
-    """Stream clean targets and on-the-fly 3-regime GSR corruptions from TAR shards."""
+    """Stream clean targets and on-the-fly 3-regime GSR corruptions from TAR or unpacked shards."""
 
     def __init__(
         self,
@@ -418,21 +418,92 @@ class GSRSpeechShardDataset(SpeechShardDataset):
         verify_audio_hash: bool = True,
         include_ids: Iterable[str] | None = None,
     ) -> None:
-        super().__init__(
-            root=root,
-            split=split,
-            training=training,
-            shuffle_buffer=shuffle_buffer,
-            verify_audio_hash=verify_audio_hash,
-            include_ids=include_ids,
-        )
+        import json
+
+        from torch.utils.data import IterableDataset
+
+        from .degradation import DEFAULT_PROTOCOL
+
+        IterableDataset.__init__(self)
+        self.root = Path(root)
+        self.split = split
+        self.training = training
+        self.shuffle_buffer = shuffle_buffer
+        self.protocol = DEFAULT_PROTOCOL
+        self.verify_audio_hash = verify_audio_hash
+        self.epoch = 0
         self.gsr_config = gsr_config
         self.forced_regime = forced_regime
+
+        manifest = self.root / "manifests" / f"{split}.jsonl"
+        records = [json.loads(line) for line in manifest.read_text().splitlines() if line]
+        if include_ids is not None:
+            requested = {str(example_id) for example_id in include_ids}
+            records = [row for row in records if str(row["id"]) in requested]
+            found = {str(row["id"]) for row in records}
+            missing = requested - found
+            if missing:
+                preview = sorted(missing)[:5]
+                raise ValueError(f"Subset IDs absent from {split!r} manifest: {preview}")
+            if not records:
+                raise ValueError("include_ids selected no records")
+
+        self.by_member = {row["materialized_audio"]["member"]: row for row in records}
+        self._records_by_shard_stem: dict[str, list[dict[str, Any]]] = {}
+        for row in records:
+            shard_name = str(row["materialized_audio"].get("shard", ""))
+            stem = shard_name.removesuffix(".tar")
+            if stem:
+                self._records_by_shard_stem.setdefault(stem, []).append(row)
+
+        shards_dir = self.root / "shards"
+        tar_shards = sorted(shards_dir.glob(f"{split}-*.tar"))
+        dir_shards = [p for p in sorted(shards_dir.glob(f"{split}-*")) if p.is_dir()]
+        self.shards = tar_shards if tar_shards else dir_shards
+        if not self.shards:
+            raise FileNotFoundError(
+                f"No TAR or unpacked directory shards found for split {split!r} under {shards_dir}"
+            )
+
+    def _build_item(self, payload: bytes, record: dict[str, Any]) -> dict[str, Any]:
+        clean = self._decode(payload, record)
+        result = apply_gsr_degradation(
+            clean,
+            str(record["id"]),
+            self.epoch if self.training else 0,
+            forced_regime=self.forced_regime,
+            config=self.gsr_config,
+        )
+        return {
+            "id": str(record["id"]),
+            "text": record["text_normalized"],
+            "clean": clean,
+            "corrupted": result.waveform,
+            "time_observed": result.time_observed,
+            "regime": result.regime,
+            "analysis_metadata": result.analysis_metadata,
+        }
 
     def _items(self, shards: Iterable[Path]) -> Iterator[dict[str, Any]]:
         import tarfile
 
         for shard_path in shards:
+            if shard_path.is_dir():
+                candidates = self._records_by_shard_stem.get(shard_path.name)
+                if candidates is None:
+                    candidates = list(self.by_member.values())
+                for record in candidates:
+                    member_rel = str(record["materialized_audio"]["member"])
+                    file_path = shard_path / member_rel
+                    if not file_path.is_file():
+                        alt = shard_path / Path(member_rel).name
+                        if alt.is_file():
+                            file_path = alt
+                        else:
+                            continue
+                    yield self._build_item(file_path.read_bytes(), record)
+                continue
+
             with tarfile.open(shard_path, "r") as archive:
                 for member in archive:
                     if not member.isfile() or member.name not in self.by_member:
@@ -441,23 +512,7 @@ class GSRSpeechShardDataset(SpeechShardDataset):
                     if extracted is None:
                         raise ValueError(f"Could not extract {member.name} from {shard_path}")
                     record = self.by_member[member.name]
-                    clean = self._decode(extracted.read(), record)
-                    result = apply_gsr_degradation(
-                        clean,
-                        str(record["id"]),
-                        self.epoch if self.training else 0,
-                        forced_regime=self.forced_regime,
-                        config=self.gsr_config,
-                    )
-                    yield {
-                        "id": str(record["id"]),
-                        "text": record["text_normalized"],
-                        "clean": clean,
-                        "corrupted": result.waveform,
-                        "time_observed": result.time_observed,
-                        "regime": result.regime,
-                        "analysis_metadata": result.analysis_metadata,
-                    }
+                    yield self._build_item(extracted.read(), record)
 
 
 def collate_gsr_batch(items: list[dict[str, Any]]) -> dict[str, Any]:
