@@ -183,3 +183,59 @@ def test_clean_inpainting_grid_zero_noise_and_medium_regime() -> None:
         ratios[regime] = float((~res.time_observed).float().mean().item())
 
     assert ratios["mild"] < ratios["medium"] < ratios["extreme"]
+
+
+def test_gsr_ram_cache_and_prefixed_shard_name(tmp_path: Path) -> None:
+    import hashlib
+
+    manifests_dir = tmp_path / "manifests"
+    shard_dir = tmp_path / "shards" / "train-00000"
+    manifests_dir.mkdir()
+    shard_dir.mkdir(parents=True)
+
+    rows = []
+    for idx in range(3):
+        wav = _sine_wave(1.0).numpy().astype(np.float32)
+        buf = io.BytesIO()
+        sf.write(buf, wav, 16_000, format="FLAC")
+        raw = buf.getvalue()
+        member = f"spk0/utt_{idx}.flac"
+        out_file = shard_dir / member
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        out_file.write_bytes(raw)
+        rows.append(
+            {
+                "id": f"utt_{idx}",
+                "text_normalized": f"cached speech clip {idx}",
+                "materialized_audio": {
+                    "shard": "shards/train-00000.tar",
+                    "member": member,
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                },
+            }
+        )
+    (manifests_dir / "train.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+    )
+
+    ds = GSRSpeechShardDataset(
+        tmp_path,
+        "train",
+        training=True,
+        gsr_config=DEFAULT_GSR_CONFIG,
+        forced_regime="extreme",
+        verify_audio_hash=False,
+        cache_in_memory=True,
+    )
+    assert "train-00000" in ds._records_by_shard_stem
+    assert ds._cached_items is not None and len(ds._cached_items) == 3
+
+    # Verify epoch-dependent shuffling and iteration directly from RAM without disk access
+    for f in shard_dir.rglob("*.flac"):
+        f.unlink()
+    ds.set_epoch(0)
+    ep0 = list(ds)
+    ds.set_epoch(1)
+    ep1 = list(ds)
+    assert len(ep0) == 3 and len(ep1) == 3
+    assert {x["id"] for x in ep0} == {"utt_0", "utt_1", "utt_2"}

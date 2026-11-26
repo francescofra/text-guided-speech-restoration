@@ -4,9 +4,9 @@
   "architecture": "wave_unet_baseline",
   "degradation_grid_config": "configs/inpainting/degradation_grid.json",
   "data": {
-    "validation_examples": 600,
+    "validation_examples": 400,
     "batch_size": 8,
-    "num_workers": 2,
+    "num_workers": 4,
     "seed": 20260829
   },
   "model": {

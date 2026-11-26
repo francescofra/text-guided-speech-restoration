@@ -268,7 +268,7 @@ def evaluate_gsr_validation_loss(
                 batch, phonemizer, device, use_text=model.config.use_text
             )
             regimes = batch["analysis_metadata"].get("regime", ["unknown"] * clean.shape[0])
-            groups: dict[str, list[int]] = {"overall": list(range(len(regimes)))}
+            groups: dict[str, list[int]] = {}
             for regime in sorted(set(regimes)):
                 groups[str(regime)] = [i for i, r in enumerate(regimes) if r == regime]
 
@@ -286,12 +286,13 @@ def evaluate_gsr_validation_loss(
                         phoneme_padding=sub_p_pad,
                     )
                 n = len(idxs)
-                counts[group] += n
-                sums[group]["total_loss"] += float(out.total_loss) * n
-                sums[group]["masked_loss"] += float(out.masked_loss) * n
-                sums[group]["observed_loss"] += float(out.observed_loss) * n
-                if out.ctc_loss is not None:
-                    sums[group]["ctc_loss"] += float(out.ctc_loss) * n
+                for target_group in (group, "overall"):
+                    counts[target_group] += n
+                    sums[target_group]["total_loss"] += float(out.total_loss) * n
+                    sums[target_group]["masked_loss"] += float(out.masked_loss) * n
+                    sums[target_group]["observed_loss"] += float(out.observed_loss) * n
+                    if out.ctc_loss is not None:
+                        sums[target_group]["ctc_loss"] += float(out.ctc_loss) * n
     finally:
         torch.set_rng_state(cpu_state)
         if cuda_states is not None:

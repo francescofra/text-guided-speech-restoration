@@ -5,11 +5,11 @@
   "degradation_grid_config": "configs/inpainting/degradation_grid.json",
   "phonemizer_backend": "auto",
   "data": {
-    "train_examples": 12288,
-    "validation_examples": 600,
+    "train_examples": 8192,
+    "validation_examples": 400,
     "batch_size": 16,
     "eval_batch_size": 8,
-    "num_workers": 2,
+    "num_workers": 4,
     "shuffle_buffer": 512,
     "seed": 20260829
   },
@@ -42,17 +42,17 @@
     "time_sampling": "uniform"
   },
   "train": {
-    "epochs": 16,
+    "epochs": 12,
     "learning_rate": 0.0005,
     "min_learning_rate": 0.00001,
-    "warmup_steps": 300,
+    "warmup_steps": 250,
     "weight_decay": 0.0001,
     "gradient_clip_norm": 1.0,
     "grad_accum_steps": 1,
     "use_amp": true,
     "amp_dtype": "float16",
     "ema_decay": 0.992,
-    "early_stopping_patience": 5,
+    "early_stopping_patience": 4,
     "seed": 20260829
   },
   "eval": {
