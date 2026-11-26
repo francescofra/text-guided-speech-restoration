@@ -451,6 +451,7 @@ class GSRSpeechShardDataset(SpeechShardDataset):
         forced_regime: GSRRegime | None = None,
         verify_audio_hash: bool = True,
         include_ids: Iterable[str] | None = None,
+        cache_in_memory: bool = False,
     ) -> None:
         import json
 
@@ -468,6 +469,8 @@ class GSRSpeechShardDataset(SpeechShardDataset):
         self.epoch = 0
         self.gsr_config = gsr_config
         self.forced_regime = forced_regime
+        self.cache_in_memory = bool(cache_in_memory)
+        self._cached_items: list[tuple[str, str, torch.Tensor]] | None = None
 
         manifest = self.root / "manifests" / f"{split}.jsonl"
         records = [json.loads(line) for line in manifest.read_text().splitlines() if line]
@@ -486,7 +489,7 @@ class GSRSpeechShardDataset(SpeechShardDataset):
         self._records_by_shard_stem: dict[str, list[dict[str, Any]]] = {}
         for row in records:
             shard_name = str(row["materialized_audio"].get("shard", ""))
-            stem = shard_name.removesuffix(".tar")
+            stem = Path(shard_name).stem if shard_name else ""
             if stem:
                 self._records_by_shard_stem.setdefault(stem, []).append(row)
 
@@ -499,24 +502,109 @@ class GSRSpeechShardDataset(SpeechShardDataset):
                 f"No TAR or unpacked directory shards found for split {split!r} under {shards_dir}"
             )
 
-    def _build_item(self, payload: bytes, record: dict[str, Any]) -> dict[str, Any]:
-        clean = self._decode(payload, record)
+        if self.cache_in_memory:
+            self._preload_into_ram()
+
+    def _preload_into_ram(self) -> None:
+        """Decode all selected utterances once into compact int16 PCM tensors in CPU RAM."""
+        import tarfile
+        from concurrent.futures import ThreadPoolExecutor
+
+        cached: list[tuple[str, str, torch.Tensor]] = []
+        seen_ids: set[str] = set()
+
+        def _encode_entry(payload: bytes, record: dict[str, Any]) -> tuple[str, str, torch.Tensor]:
+            clean = self._decode(payload, record)
+            pcm16 = (clean * 32767.0).round().clamp(-32768.0, 32767.0).to(torch.int16)
+            return str(record["id"]), str(record["text_normalized"]), pcm16
+
+        for shard_path in self.shards:
+            if shard_path.is_dir():
+                candidates = self._records_by_shard_stem.get(shard_path.name)
+                if candidates is None:
+                    candidates = [
+                        rec for rec in self.by_member.values() if str(rec["id"]) not in seen_ids
+                    ]
+
+                def _read_one(
+                    record: dict[str, Any],
+                    _shard: Path = shard_path,
+                ) -> tuple[str, str, torch.Tensor] | None:
+                    member_rel = str(record["materialized_audio"]["member"])
+                    file_path = _shard / member_rel
+                    if not file_path.is_file():
+                        alt = _shard / Path(member_rel).name
+                        if alt.is_file():
+                            file_path = alt
+                        else:
+                            return None
+                    return _encode_entry(file_path.read_bytes(), record)
+
+                with ThreadPoolExecutor(max_workers=8) as pool:
+                    for item in pool.map(_read_one, candidates):
+                        if item is not None and item[0] not in seen_ids:
+                            seen_ids.add(item[0])
+                            cached.append(item)
+                continue
+
+            with tarfile.open(shard_path, "r") as archive:
+                for member in archive:
+                    if not member.isfile() or member.name not in self.by_member:
+                        continue
+                    record = self.by_member[member.name]
+                    if str(record["id"]) in seen_ids:
+                        continue
+                    extracted = archive.extractfile(member)
+                    if extracted is None:
+                        raise ValueError(f"Could not extract {member.name} from {shard_path}")
+                    item = _encode_entry(extracted.read(), record)
+                    seen_ids.add(item[0])
+                    cached.append(item)
+
+        self._cached_items = cached
+
+    def _build_from_clean(self, example_id: str, text: str, clean: torch.Tensor) -> dict[str, Any]:
         result = apply_gsr_degradation(
             clean,
-            str(record["id"]),
+            example_id,
             self.epoch if self.training else 0,
             forced_regime=self.forced_regime,
             config=self.gsr_config,
         )
         return {
-            "id": str(record["id"]),
-            "text": record["text_normalized"],
+            "id": example_id,
+            "text": text,
             "clean": clean,
             "corrupted": result.waveform,
             "time_observed": result.time_observed,
             "regime": result.regime,
             "analysis_metadata": result.analysis_metadata,
         }
+
+    def _build_item(self, payload: bytes, record: dict[str, Any]) -> dict[str, Any]:
+        clean = self._decode(payload, record)
+        return self._build_from_clean(str(record["id"]), str(record["text_normalized"]), clean)
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        if self._cached_items is None:
+            yield from super().__iter__()
+            return
+
+        import random
+
+        from torch.utils.data import get_worker_info
+
+        indices = list(range(len(self._cached_items)))
+        if self.training:
+            rng = random.Random(self.gsr_config.seed + self.epoch)
+            rng.shuffle(indices)
+        worker = get_worker_info()
+        if worker is not None:
+            indices = indices[worker.id :: worker.num_workers]
+        for idx in indices:
+            example_id, text, pcm16 = self._cached_items[idx]
+            clean = pcm16.float() / 32767.0
+            yield self._build_from_clean(example_id, text, clean)
 
     def _items(self, shards: Iterable[Path]) -> Iterator[dict[str, Any]]:
         import tarfile

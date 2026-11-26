@@ -5,8 +5,8 @@
   "degradation_grid_config": "configs/inpainting/degradation_grid.json",
   "phonemizer_backend": "auto",
   "data": {
-    "train_examples": 6144,
-    "validation_examples": 300,
+    "train_examples": 8192,
+    "validation_examples": 400,
     "batch_size": 16,
     "eval_batch_size": 8,
     "num_workers": 4,
@@ -42,10 +42,10 @@
     "time_sampling": "uniform"
   },
   "train": {
-    "epochs": 10,
+    "epochs": 12,
     "learning_rate": 0.0005,
     "min_learning_rate": 0.00001,
-    "warmup_steps": 200,
+    "warmup_steps": 250,
     "weight_decay": 0.0001,
     "gradient_clip_norm": 1.0,
     "grad_accum_steps": 1,

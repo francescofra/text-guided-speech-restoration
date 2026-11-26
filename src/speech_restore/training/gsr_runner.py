@@ -123,6 +123,11 @@ def run_gsr_training_from_config(
     train_ids = deterministic_subset_ids(data_root, "train", n_train, seed=seed) if n_train > 0 else None
     val_ids = deterministic_subset_ids(data_root, "validation", n_val, seed=seed) if n_val > 0 else None
 
+    use_train_cache = bool(data_cfg.get("cache_in_memory", 0 < n_train <= 16_384))
+    use_val_cache = bool(data_cfg.get("cache_in_memory", 0 < n_val <= 4_096))
+    import time as _time
+
+    _t0 = _time.time()
     train_ds = GSRSpeechShardDataset(
         data_root,
         "train",
@@ -131,6 +136,7 @@ def run_gsr_training_from_config(
         gsr_config=gsr_config,
         verify_audio_hash=False,
         include_ids=train_ids,
+        cache_in_memory=use_train_cache,
     )
     val_ds = GSRSpeechShardDataset(
         data_root,
@@ -140,19 +146,27 @@ def run_gsr_training_from_config(
         gsr_config=gsr_config,
         verify_audio_hash=False,
         include_ids=val_ids,
+        cache_in_memory=use_val_cache,
     )
+    if use_train_cache:
+        cached_n = len(train_ds._cached_items or [])
+        print(
+            f"[{cfg['run_name']}] Preloaded {cached_n} train + "
+            f"{len(val_ds._cached_items or [])} val clips into RAM in {_time.time() - _t0:.1f}s",
+            flush=True,
+        )
 
     train_loader = DataLoader(
         train_ds,
         batch_size=bsz,
-        num_workers=num_workers,
+        num_workers=0 if use_train_cache else num_workers,
         collate_fn=collate_gsr_batch,
         pin_memory=(dev.type == "cuda"),
     )
     val_loader = DataLoader(
         val_ds,
         batch_size=eval_bsz,
-        num_workers=num_workers,
+        num_workers=0 if use_val_cache else num_workers,
         collate_fn=collate_gsr_batch,
         pin_memory=(dev.type == "cuda"),
     )
@@ -202,7 +216,7 @@ def run_gsr_training_from_config(
             resume_path=Path(resume_path) if resume_path is not None else None,
         )
     finally:
-        del model, ssl_encoder
+        del model, ssl_encoder, train_ds, val_ds
         gc.collect()
         if dev.type == "cuda":
             torch.cuda.empty_cache()
@@ -373,25 +387,29 @@ def run_gsr_evaluation_from_config(
     exported_csvs: list[Path] = []
     run_base = str(cfg["run_name"])
 
+    use_eval_cache = bool(data_cfg.get("cache_in_memory", 0 < n_eval <= 4_096))
+    shared_eval_ds = GSRSpeechShardDataset(
+        data_root,
+        split,
+        training=False,
+        shuffle_buffer=1,
+        gsr_config=gsr_config,
+        forced_regime=regimes[0] if regimes else None,
+        verify_audio_hash=False,
+        include_ids=subset_ids,
+        cache_in_memory=use_eval_cache,
+    )
+
     try:
         for mode in transcript_modes:
             all_mode_records: list[dict[str, Any]] = []
             by_regime_summary: dict[str, Any] = {}
             for regime in regimes:
-                ds = GSRSpeechShardDataset(
-                    data_root,
-                    split,
-                    training=False,
-                    shuffle_buffer=1,
-                    gsr_config=gsr_config,
-                    forced_regime=regime,
-                    verify_audio_hash=False,
-                    include_ids=subset_ids,
-                )
+                shared_eval_ds.forced_regime = regime
                 loader = DataLoader(
-                    ds,
+                    shared_eval_ds,
                     batch_size=bsz,
-                    num_workers=num_workers,
+                    num_workers=0 if use_eval_cache else num_workers,
                     collate_fn=collate_gsr_batch,
                 )
                 opts = GSREvaluationOptions(
