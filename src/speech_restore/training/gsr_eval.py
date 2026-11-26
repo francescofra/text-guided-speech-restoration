@@ -35,11 +35,14 @@ from typing import Any
 import numpy as np
 import torch
 
-from speech_restore.data.gsr_degradation import GSR_REGIMES
 from speech_restore.models.pretrained_restoration import prepare_controlled_text_conditioning
 
 from .metrics import masked_si_sdr
-from .text_metrics import aggregate_error_rates, error_counts
+from .text_metrics import (
+    aggregate_error_rates,
+    error_counts,
+    paired_bootstrap_error_reduction,
+)
 
 TranscriptMode = str  # "oracle" | "noisy_asr" | "null" | "shuffled"
 
@@ -422,8 +425,9 @@ def export_gsr_evaluation_results(
     ]
     rows_to_write: list[dict[str, Any]] = []
     mode = str(summary.get("transcript_mode", "oracle"))
+    canonical_order = ("mild", "medium", "severe", "extreme")
     ordered_regimes: list[str] = ["overall"] + [
-        r for r in GSR_REGIMES if r in summary.get("by_regime", {})
+        r for r in canonical_order if r in summary.get("by_regime", {})
     ]
     for extra_r in sorted(summary.get("by_regime", {})):
         if extra_r not in ordered_regimes:
@@ -468,3 +472,64 @@ def merge_ablation_csvs(csv_paths: Sequence[Path], output_csv: Path) -> Path:
         writer.writeheader()
         writer.writerows(all_rows)
     return output_csv
+
+
+def compute_paired_bootstrap_wer_table(
+    records_by_mode: Mapping[str, Sequence[Mapping[str, Any]]],
+    *,
+    reference_mode: str = "oracle",
+    comparison_modes: Sequence[str] = ("null", "shuffled"),
+    seed: int = 20_260_829,
+    samples: int = 5_000,
+) -> list[dict[str, Any]]:
+    """Compute paired bootstrap WER/CER reductions (comparison - reference) per regime.
+
+    A positive ``wer_absolute_reduction`` with ``ci95_low > 0`` proves that
+    ``reference_mode`` (e.g. ``oracle``) significantly outperforms ``comparison_mode``
+    (e.g. ``null`` or ``shuffled``) at the 95% confidence level.
+    """
+    if reference_mode not in records_by_mode:
+        raise ValueError(f"reference_mode={reference_mode!r} not in records_by_mode")
+
+    ref_all = list(records_by_mode[reference_mode])
+    canonical = ("mild", "medium", "severe", "extreme")
+    present_regimes = {str(r["regime"]) for r in ref_all}
+    ordered_regimes = [r for r in canonical if r in present_regimes] + [
+        r for r in sorted(present_regimes) if r not in canonical
+    ]
+
+    rows: list[dict[str, Any]] = []
+    for comp_mode in comparison_modes:
+        if comp_mode not in records_by_mode:
+            continue
+        comp_all = list(records_by_mode[comp_mode])
+        for regime in ordered_regimes:
+            ref_sub = [dict(r) for r in ref_all if str(r["regime"]) == regime]
+            comp_sub = [dict(r) for r in comp_all if str(r["regime"]) == regime]
+            if not ref_sub or len(ref_sub) != len(comp_sub):
+                continue
+            if not all("word_errors" in r for r in ref_sub) or not all(
+                "word_errors" in r for r in comp_sub
+            ):
+                continue
+            stats = paired_bootstrap_error_reduction(
+                ref_sub, comp_sub, seed=seed, samples=samples
+            )
+            wer_ci = list(stats["wer_absolute_reduction_ci95"])  # type: ignore[arg-type]
+            cer_ci = list(stats["cer_absolute_reduction_ci95"])  # type: ignore[arg-type]
+            rows.append(
+                {
+                    "reference_mode": reference_mode,
+                    "comparison_mode": comp_mode,
+                    "regime": regime,
+                    "examples": int(stats["examples"]),
+                    "wer_reduction": float(stats["wer_absolute_reduction"]),
+                    "wer_ci95_low": float(wer_ci[0]),
+                    "wer_ci95_high": float(wer_ci[1]),
+                    "significant_95": bool(float(wer_ci[0]) > 0.0),
+                    "cer_reduction": float(stats["cer_absolute_reduction"]),
+                    "cer_ci95_low": float(cer_ci[0]),
+                    "cer_ci95_high": float(cer_ci[1]),
+                }
+            )
+    return rows

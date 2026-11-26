@@ -4,11 +4,14 @@ from .hubert_inpainting import (
     HubertInpaintingOutput,
 )
 from .mini_flowse import (
+    HiFiGAN16kMelExtractor,
+    HiFiGAN16kVocoderWrapper,
     MiniFlowSE,
     MiniFlowSEConfig,
     MiniFlowSELossOutput,
     MiniFlowSERestoreOutput,
     VocosMelExtractor,
+    load_frozen_hifigan_16k,
     load_frozen_vocos,
     load_frozen_wavlm,
 )
@@ -37,6 +40,8 @@ from .waveform_restoration import (
 __all__ = [
     "CompactHubertVocoder",
     "F5TTSInpaintingWrapper",
+    "HiFiGAN16kMelExtractor",
+    "HiFiGAN16kVocoderWrapper",
     "HubertInpaintingNetwork",
     "HubertInpaintingOutput",
     "MiniFlowSE",
@@ -57,6 +62,7 @@ __all__ = [
     "bandlimited_resample_waveform",
     "find_missing_bursts",
     "in_gap_boundary_align_and_blend",
+    "load_frozen_hifigan_16k",
     "load_frozen_vocos",
     "load_frozen_wavlm",
     "prepare_controlled_text_conditioning",

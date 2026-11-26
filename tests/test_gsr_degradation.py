@@ -163,3 +163,23 @@ def test_gsr_unpacked_directory_shards(tmp_path: Path) -> None:
     items = list(ds)
     assert len(items) == 2
     assert all(item["regime"] == "extreme" for item in items)
+
+
+def test_clean_inpainting_grid_zero_noise_and_medium_regime() -> None:
+    grid_path = Path(__file__).resolve().parents[1] / "configs" / "inpainting" / "degradation_grid.json"
+    cfg = GSRDegradationConfig.from_dict(json.loads(grid_path.read_text(encoding="utf-8")))
+    assert cfg.regime_names == ("mild", "medium", "extreme")
+    clean = _sine_wave(3.0)
+
+    ratios: dict[str, float] = {}
+    for regime in cfg.regime_names:
+        res = apply_gsr_degradation(clean, "utt-clean-01", epoch=0, forced_regime=regime, config=cfg)
+        assert res.regime == regime
+        assert res.analysis_metadata["noise"] is None
+        # Observed samples must be bit-for-bit identical to clean audio
+        assert torch.equal(res.waveform[res.time_observed], clean[res.time_observed])
+        # Missing samples must be exact zero
+        assert bool((res.waveform[~res.time_observed] == 0.0).all())
+        ratios[regime] = float((~res.time_observed).float().mean().item())
+
+    assert ratios["mild"] < ratios["medium"] < ratios["extreme"]

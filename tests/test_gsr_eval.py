@@ -127,3 +127,55 @@ def test_all_gsr_ablation_configs_valid() -> None:
     for name in expected:
         payload = json.loads((cfg_dir / name).read_text(encoding="utf-8"))
         assert isinstance(payload, dict)
+
+
+def test_paired_bootstrap_wer_table_and_inpainting_configs() -> None:
+    from speech_restore.training.gsr_eval import compute_paired_bootstrap_wer_table
+
+    oracle_recs = [
+        {
+            "id": f"ex_{i}",
+            "regime": "extreme",
+            "word_errors": 1,
+            "reference_words": 10,
+            "character_errors": 2,
+            "reference_characters": 40,
+        }
+        for i in range(20)
+    ]
+    null_recs = [
+        {
+            "id": f"ex_{i}",
+            "regime": "extreme",
+            "word_errors": 4,
+            "reference_words": 10,
+            "character_errors": 10,
+            "reference_characters": 40,
+        }
+        for i in range(20)
+    ]
+    rows = compute_paired_bootstrap_wer_table(
+        {"oracle": oracle_recs, "null": null_recs},
+        reference_mode="oracle",
+        comparison_modes=("null",),
+        seed=42,
+        samples=500,
+    )
+    assert len(rows) == 1
+    assert rows[0]["regime"] == "extreme"
+    assert rows[0]["wer_reduction"] > 0.25
+    assert rows[0]["significant_95"] is True
+
+    cfg_dir = Path(__file__).resolve().parents[1] / "configs" / "inpainting"
+    expected = {
+        "degradation_grid.json",
+        "ablation_0_wave_unet.json",
+        "ablation_1_flowse16k_audio_only.json",
+        "ablation_2_flowse16k_text_no_anticollapse.json",
+        "ablation_3_flowse16k_text_ctc_cfg.json",
+    }
+    found = {p.name for p in cfg_dir.glob("*.json")}
+    assert expected.issubset(found)
+    for name in expected:
+        payload = json.loads((cfg_dir / name).read_text(encoding="utf-8"))
+        assert isinstance(payload, dict)

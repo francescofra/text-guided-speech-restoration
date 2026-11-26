@@ -26,6 +26,7 @@ from torch import nn
 
 from speech_restore.models.pretrained_restoration import (
     bandlimited_resample_waveform,
+    in_gap_boundary_align_and_blend,
     project_sample_mask_to_frames,
 )
 from speech_restore.text.g2p import ARPABET_VOCABULARY
@@ -52,7 +53,9 @@ class MiniFlowSEConfig:
     ssl_dim: int = 768
     ssl_proj_dim: int = 128
     ssl_num_layers: int = 13
+    vocoder_type: str = "vocos_24k"
     vocos_model_id: str = "charactr/vocos-mel-24khz"
+    hifigan_model_id: str = "speechbrain/tts-hifigan-libritts-16kHz"
     sample_rate: int = 16_000
     vocos_sample_rate: int = 24_000
     vocos_n_fft: int = 1024
@@ -66,6 +69,8 @@ class MiniFlowSEConfig:
     audio_time_mask_block_ms: tuple[float, float] = (100.0, 300.0)
     text_dropout_prob: float = 0.20
     masked_loss_weight: float = 2.5
+    ctc_loss_weight: float = 0.0
+    compose_observed_waveform: bool = False
     time_sampling: str = "uniform"
 
     @classmethod
@@ -95,6 +100,7 @@ class MiniFlowSELossOutput:
     observed_loss: torch.Tensor
     masked_frame_fraction: float
     text_dropped_fraction: float
+    ctc_loss: torch.Tensor | None = None
 
 
 @dataclass
@@ -192,6 +198,119 @@ class VocosMelExtractor(nn.Module):
 
     def forward(self, waveform_24k: torch.Tensor) -> torch.Tensor:
         return self.normalize(self.extract_raw(waveform_24k))
+
+
+def _build_slaney_mel_filterbank(
+    sample_rate: int,
+    n_fft: int,
+    n_mels: int,
+    f_min: float = 0.0,
+    f_max: float | None = None,
+) -> torch.Tensor:
+    """Create a Slaney-scale, Slaney-normalized mel filterbank matching torchaudio/SpeechBrain."""
+    f_max = float(sample_rate) / 2.0 if f_max is None else float(f_max)
+    n_freqs = n_fft // 2 + 1
+    try:
+        import torchaudio.functional as ta_f  # type: ignore[import-not-found]
+
+        fb = ta_f.melscale_fbanks(
+            n_freqs=n_freqs,
+            f_min=float(f_min),
+            f_max=float(f_max),
+            n_mels=int(n_mels),
+            sample_rate=int(sample_rate),
+            norm="slaney",
+            mel_scale="slaney",
+        )
+        return fb.transpose(0, 1).contiguous().float()  # [n_mels, n_freqs]
+    except ImportError:
+        pass
+
+    # Pure-PyTorch Slaney mel scale & area normalization (matches librosa/torchaudio exactly)
+    f_sp = 200.0 / 3.0
+    min_log_hz = 1000.0
+    min_log_mel = min_log_hz / f_sp
+    logstep = math.log(6.4) / 27.0
+
+    def hz_to_mel(freq: float) -> float:
+        if freq >= min_log_hz:
+            return min_log_mel + math.log(freq / min_log_hz) / logstep
+        return freq / f_sp
+
+    def mel_to_hz(mels: torch.Tensor) -> torch.Tensor:
+        linear = mels * f_sp
+        log_part = min_log_hz * torch.exp(logstep * (mels - min_log_mel))
+        return torch.where(mels >= min_log_mel, log_part, linear)
+
+    all_freqs = torch.linspace(0.0, float(sample_rate) / 2.0, n_freqs)
+    m_pts = torch.linspace(hz_to_mel(float(f_min)), hz_to_mel(float(f_max)), n_mels + 2)
+    f_pts = mel_to_hz(m_pts)
+    f_diff = f_pts[1:] - f_pts[:-1]
+    slopes = f_pts.unsqueeze(0) - all_freqs.unsqueeze(1)
+    down_slopes = (-slopes[:, :-2]) / f_diff[:-1].unsqueeze(0).clamp_min(1e-8)
+    up_slopes = slopes[:, 2:] / f_diff[1:].unsqueeze(0).clamp_min(1e-8)
+    fb = torch.maximum(torch.zeros(1), torch.minimum(down_slopes, up_slopes))
+    enorm = 2.0 / (f_pts[2 : n_mels + 2] - f_pts[:n_mels]).clamp_min(1e-8)
+    fb = fb * enorm.unsqueeze(0)
+    return fb.transpose(0, 1).contiguous().float()  # [n_mels, n_freqs]
+
+
+class HiFiGAN16kMelExtractor(nn.Module):
+    """Native 16 kHz 80-bin Log-Mel extractor matching ``speechbrain/tts-hifigan-libritts-16kHz``."""
+
+    def __init__(
+        self,
+        *,
+        sample_rate: int = 16_000,
+        n_fft: int = 1024,
+        hop_length: int = 256,
+        n_mels: int = 80,
+        f_min: float = 0.0,
+        f_max: float = 8_000.0,
+        mel_mean: float = -5.5,
+        mel_std: float = 2.5,
+    ) -> None:
+        super().__init__()
+        self.sample_rate = int(sample_rate)
+        self.n_fft = int(n_fft)
+        self.hop_length = int(hop_length)
+        self.n_mels = int(n_mels)
+        self.mel_mean = float(mel_mean)
+        self.mel_std = float(mel_std)
+        self.pad = (self.n_fft - self.hop_length) // 2
+        self.register_buffer(
+            "mel_basis",
+            _build_slaney_mel_filterbank(sample_rate, n_fft, n_mels, f_min=f_min, f_max=f_max),
+            persistent=False,
+        )
+        self.register_buffer("window", torch.hann_window(n_fft), persistent=False)
+
+    def extract_raw(self, waveform_16k: torch.Tensor) -> torch.Tensor:
+        """Return unnormalized SpeechBrain HiFi-GAN Log-Mel ``[B, 80, T_mel]``."""
+        work = waveform_16k.float()
+        pad_mode = "reflect" if work.shape[-1] > self.pad else "replicate"
+        padded = F.pad(work.unsqueeze(1), (self.pad, self.pad), mode=pad_mode).squeeze(1)
+        spec = torch.stft(
+            padded,
+            n_fft=self.n_fft,
+            hop_length=self.hop_length,
+            win_length=self.n_fft,
+            window=self.window.to(device=work.device, dtype=torch.float32),
+            center=False,
+            return_complex=True,
+        )
+        mag = torch.sqrt(spec.real.square() + spec.imag.square() + 1e-9)
+        mel = torch.matmul(self.mel_basis.to(device=work.device, dtype=torch.float32), mag)
+        return torch.log(mel.clamp_min(1e-5))
+
+    def normalize(self, mel: torch.Tensor) -> torch.Tensor:
+        return (mel - self.mel_mean) / self.mel_std
+
+    def denormalize(self, mel_norm: torch.Tensor) -> torch.Tensor:
+        return mel_norm * self.mel_std + self.mel_mean
+
+    def forward(self, waveform_16k: torch.Tensor) -> torch.Tensor:
+        return self.normalize(self.extract_raw(waveform_16k))
 
 
 class SinusoidalPosEmb(nn.Module):
@@ -356,11 +475,12 @@ class MiniFlowSE(nn.Module):
         *,
         ssl_encoder: nn.Module | None = None,
         vocos_model: nn.Module | None = None,
+        vocoder: nn.Module | None = None,
     ) -> None:
         super().__init__()
         self.config = config
         self.ssl_encoder = ssl_encoder
-        self.vocos = vocos_model
+        self.vocos = vocoder if vocoder is not None else vocos_model
 
         if self.ssl_encoder is not None:
             self.ssl_encoder.eval()
@@ -371,16 +491,30 @@ class MiniFlowSE(nn.Module):
             for p in self.vocos.parameters():
                 p.requires_grad_(False)
 
-        vocos_fe = getattr(self.vocos, "feature_extractor", None) if self.vocos is not None else None
-        self.mel_extractor = VocosMelExtractor(
-            sample_rate=config.vocos_sample_rate,
-            n_fft=config.vocos_n_fft,
-            hop_length=config.vocos_hop_length,
-            n_mels=config.n_mels,
-            mel_mean=config.mel_mean,
-            mel_std=config.mel_std,
-            vocos_feature_extractor=vocos_fe,
-        )
+        if config.vocoder_type == "hifigan_16k":
+            self.mel_extractor: nn.Module = HiFiGAN16kMelExtractor(
+                sample_rate=config.sample_rate,
+                n_fft=config.vocos_n_fft,
+                hop_length=config.vocos_hop_length,
+                n_mels=config.n_mels,
+                f_min=0.0,
+                f_max=float(config.sample_rate) / 2.0,
+                mel_mean=config.mel_mean,
+                mel_std=config.mel_std,
+            )
+        elif config.vocoder_type == "vocos_24k":
+            vocos_fe = getattr(self.vocos, "feature_extractor", None) if self.vocos is not None else None
+            self.mel_extractor = VocosMelExtractor(
+                sample_rate=config.vocos_sample_rate,
+                n_fft=config.vocos_n_fft,
+                hop_length=config.vocos_hop_length,
+                n_mels=config.n_mels,
+                mel_mean=config.mel_mean,
+                mel_std=config.mel_std,
+                vocos_feature_extractor=vocos_fe,
+            )
+        else:
+            raise ValueError(f"Unsupported vocoder_type: {config.vocoder_type!r}")
 
         # Learnable tokens replacing time-masked frames in conditioning
         self.mask_mel_token = nn.Parameter(torch.zeros(1, config.n_mels, 1))
@@ -448,6 +582,20 @@ class MiniFlowSE(nn.Module):
         self.final_proj = nn.Linear(config.hidden_dim, config.n_mels)
         nn.init.normal_(self.final_proj.weight, std=0.02)
         nn.init.zeros_(self.final_proj.bias)
+        if config.use_text and config.ctc_loss_weight > 0.0:
+            self.ctc_head: nn.Linear | None = nn.Linear(config.hidden_dim, config.vocab_size)
+        else:
+            self.ctc_head = None
+
+    @property
+    def _mel_sample_rate(self) -> int:
+        if self.config.vocoder_type == "hifigan_16k":
+            return int(self.config.sample_rate)
+        return int(self.config.vocos_sample_rate)
+
+    @property
+    def _mel_hop_length(self) -> int:
+        return int(self.config.vocos_hop_length)
 
     def train(self, mode: bool = True) -> MiniFlowSE:
         super().train(mode)
@@ -543,7 +691,7 @@ class MiniFlowSE(nn.Module):
         encoded = self.text_encoder(emb, src_key_padding_mask=phoneme_padding)
         return encoded, phoneme_padding
 
-    def _forward_backbone(
+    def _forward_backbone_with_hidden(
         self,
         x_t: torch.Tensor,
         t: torch.Tensor,
@@ -554,7 +702,7 @@ class MiniFlowSE(nn.Module):
         ssl_cond: torch.Tensor | None = None,
         phoneme_feats: torch.Tensor | None = None,
         phoneme_padding: torch.Tensor | None = None,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         obs_float = cond_observed.to(x_t.dtype).unsqueeze(1)  # [B, 1, T]
         masked_mel = torch.where(
             cond_observed.unsqueeze(1),
@@ -590,7 +738,32 @@ class MiniFlowSE(nn.Module):
                 phoneme_feats=phoneme_feats,
                 phoneme_padding=phoneme_padding,
             )
-        out = self.final_proj(self.final_norm(h)).transpose(1, 2)  # [B, n_mels, T]
+        h_norm = self.final_norm(h)
+        out = self.final_proj(h_norm).transpose(1, 2)  # [B, n_mels, T]
+        return out, obs_float, h_norm
+
+    def _forward_backbone(
+        self,
+        x_t: torch.Tensor,
+        t: torch.Tensor,
+        mel_cond: torch.Tensor,
+        cond_observed: torch.Tensor,
+        *,
+        valid_frames: torch.Tensor | None = None,
+        ssl_cond: torch.Tensor | None = None,
+        phoneme_feats: torch.Tensor | None = None,
+        phoneme_padding: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        out, obs_float, _ = self._forward_backbone_with_hidden(
+            x_t,
+            t,
+            mel_cond,
+            cond_observed,
+            valid_frames=valid_frames,
+            ssl_cond=ssl_cond,
+            phoneme_feats=phoneme_feats,
+            phoneme_padding=phoneme_padding,
+        )
         return out, obs_float
 
     def predict_x1(
@@ -679,7 +852,7 @@ class MiniFlowSE(nn.Module):
         if self.config.audio_time_mask_prob <= 0.0:
             return mask
 
-        frame_ms = 1000.0 * self.config.vocos_hop_length / float(self.config.vocos_sample_rate)
+        frame_ms = 1000.0 * self._mel_hop_length / float(self._mel_sample_rate)
         min_blk = max(1, round(self.config.audio_time_mask_block_ms[0] / frame_ms))
         max_blk = max(min_blk, round(self.config.audio_time_mask_block_ms[1] / frame_ms))
         r_lo, r_hi = self.config.audio_time_mask_ratio
@@ -706,18 +879,19 @@ class MiniFlowSE(nn.Module):
                 masked_so_far = int(mask[b, :vlen].sum().item())
         return mask & valid_frames
 
-    def _apply_text_dropout(
+    def _apply_text_dropout_with_mask(
         self,
         phoneme_ids: torch.Tensor,
         phoneme_padding: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor, float]:
-        if not self.config.use_text or self.config.text_dropout_prob <= 0.0:
-            return phoneme_ids, phoneme_padding, 0.0
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, float]:
         bsz, seq_len = phoneme_ids.shape
         device = phoneme_ids.device
+        no_drop = torch.zeros(bsz, dtype=torch.bool, device=device)
+        if not self.config.use_text or self.config.text_dropout_prob <= 0.0:
+            return phoneme_ids, phoneme_padding, no_drop, 0.0
         drop = torch.rand(bsz, device=device) < self.config.text_dropout_prob
         if not bool(drop.any()):
-            return phoneme_ids, phoneme_padding, 0.0
+            return phoneme_ids, phoneme_padding, no_drop, 0.0
         new_ids = phoneme_ids.clone()
         new_pad = phoneme_padding.clone()
         null_seq = torch.full((seq_len,), self.config.pad_id, dtype=torch.long, device=device)
@@ -729,7 +903,73 @@ class MiniFlowSE(nn.Module):
         null_pad = null_seq.eq(self.config.pad_id)
         new_ids[drop] = null_seq
         new_pad[drop] = null_pad
-        return new_ids, new_pad, float(drop.float().mean().item())
+        return new_ids, new_pad, drop, float(drop.float().mean().item())
+
+    def _apply_text_dropout(
+        self,
+        phoneme_ids: torch.Tensor,
+        phoneme_padding: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, float]:
+        new_ids, new_pad, _, frac = self._apply_text_dropout_with_mask(
+            phoneme_ids, phoneme_padding
+        )
+        return new_ids, new_pad, frac
+
+    def _compute_auxiliary_ctc_loss(
+        self,
+        h_norm: torch.Tensor,
+        phoneme_ids: torch.Tensor,
+        valid_frames: torch.Tensor,
+        text_dropped_mask: torch.Tensor,
+    ) -> torch.Tensor:
+        """Compute auxiliary monotonic CTC phoneme alignment loss on DiT hidden states."""
+        assert self.ctc_head is not None
+        device = h_norm.device
+        logits = self.ctc_head(h_norm).float()  # [B, T, V]
+        log_probs = F.log_softmax(logits, dim=-1)
+
+        special = {
+            self.config.pad_id,
+            self.config.bos_id,
+            self.config.eos_id,
+            self.config.null_id,
+        }
+        keep_indices: list[int] = []
+        target_chunks: list[torch.Tensor] = []
+        input_lengths: list[int] = []
+        target_lengths: list[int] = []
+
+        for b in range(h_norm.shape[0]):
+            if bool(text_dropped_mask[b].item()):
+                continue
+            vlen = int(valid_frames[b].sum().item())
+            if vlen <= 1:
+                continue
+            toks = [int(tok) for tok in phoneme_ids[b].tolist() if int(tok) not in special]
+            if not toks or len(toks) > vlen:
+                continue
+            keep_indices.append(b)
+            target_chunks.append(torch.tensor(toks, dtype=torch.long, device=device))
+            input_lengths.append(vlen)
+            target_lengths.append(len(toks))
+
+        if not keep_indices:
+            return torch.zeros((), device=device, dtype=torch.float32)
+
+        idx = torch.tensor(keep_indices, dtype=torch.long, device=device)
+        sub_log_probs = log_probs.index_select(0, idx).transpose(0, 1)  # [T, B_keep, V]
+        targets_1d = torch.cat(target_chunks, dim=0)
+        in_lens = torch.tensor(input_lengths, dtype=torch.long, device=device)
+        tgt_lens = torch.tensor(target_lengths, dtype=torch.long, device=device)
+        return F.ctc_loss(
+            sub_log_probs,
+            targets_1d,
+            in_lens,
+            tgt_lens,
+            blank=self.config.pad_id,
+            reduction="mean",
+            zero_infinity=True,
+        )
 
     def _prepare_mel_and_masks(
         self,
@@ -738,30 +978,38 @@ class MiniFlowSE(nn.Module):
         valid_samples: torch.Tensor,
         clean_16k: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor, torch.Tensor]:
-        ratio = float(self.config.vocos_sample_rate) / float(self.config.sample_rate)
-        target_24k_len = max(1, round(degraded_16k.shape[-1] * ratio))
-        degraded_24k = bandlimited_resample_waveform(
-            degraded_16k,
-            self.config.sample_rate,
-            self.config.vocos_sample_rate,
-            target_length=target_24k_len,
-        )
-        mel_degraded = self.mel_extractor(degraded_24k)
-        mel_clean = None
-        if clean_16k is not None:
-            clean_24k = bandlimited_resample_waveform(
-                clean_16k,
+        mel_sr = self._mel_sample_rate
+        hop = self._mel_hop_length
+        ratio = float(mel_sr) / float(self.config.sample_rate)
+
+        if mel_sr == self.config.sample_rate:
+            mel_degraded = self.mel_extractor(degraded_16k)
+            mel_clean = self.mel_extractor(clean_16k) if clean_16k is not None else None
+        else:
+            target_mel_len = max(1, round(degraded_16k.shape[-1] * ratio))
+            degraded_mel_wav = bandlimited_resample_waveform(
+                degraded_16k,
                 self.config.sample_rate,
-                self.config.vocos_sample_rate,
-                target_length=target_24k_len,
+                mel_sr,
+                target_length=target_mel_len,
             )
-            mel_clean = self.mel_extractor(clean_24k)
+            mel_degraded = self.mel_extractor(degraded_mel_wav)
+            mel_clean = None
+            if clean_16k is not None:
+                clean_mel_wav = bandlimited_resample_waveform(
+                    clean_16k,
+                    self.config.sample_rate,
+                    mel_sr,
+                    target_length=target_mel_len,
+                )
+                mel_clean = self.mel_extractor(clean_mel_wav)
+
         num_frames = mel_degraded.shape[-1]
         frame_observed = project_sample_mask_to_frames(
             time_observed,
             valid_samples,
             num_frames=num_frames,
-            hop_length=self.config.vocos_hop_length,
+            hop_length=hop,
             sample_rate_ratio=ratio,
             conservative_missing=True,
         )
@@ -769,7 +1017,7 @@ class MiniFlowSE(nn.Module):
             valid_samples,
             torch.ones_like(valid_samples),
             num_frames=num_frames,
-            hop_length=self.config.vocos_hop_length,
+            hop_length=hop,
             sample_rate_ratio=ratio,
             conservative_missing=False,
         )
@@ -784,33 +1032,49 @@ class MiniFlowSE(nn.Module):
         phoneme_ids: torch.Tensor | None = None,
         phoneme_padding: torch.Tensor | None = None,
     ) -> MiniFlowSELossOutput:
-        """Compute masked OT-CFM velocity matching loss with anti-collapse augmentations."""
+        """Compute masked OT-CFM loss with anti-collapse masking and optional auxiliary CTC loss."""
         mel_degraded, mel_clean, frame_observed, valid_frames = self._prepare_mel_and_masks(
             degraded_waveform, time_observed, valid_samples, clean_16k=clean_waveform
         )
         assert mel_clean is not None
-        ssl_cond = self._extract_ssl_features(
-            degraded_waveform, valid_samples, mel_degraded.shape[-1]
-        )
 
-        # Anti-collapse audio time-masking on conditioning during training
+        # Anti-collapse audio time-masking on conditioning during training (also zeroes WavLM input)
         cond_observed = frame_observed & valid_frames
+        ssl_input_wav = degraded_waveform
         if self.training and self.config.audio_time_mask_prob > 0.0:
             extra_mask = self._sample_anti_collapse_time_mask(valid_frames)
             cond_observed = cond_observed & (~extra_mask)
+            if self.config.use_wavlm and bool(extra_mask.any()):
+                wav_keep = (
+                    F.interpolate(
+                        (~extra_mask).float().unsqueeze(1),
+                        size=degraded_waveform.shape[-1],
+                        mode="nearest",
+                    )
+                    .squeeze(1)
+                    .bool()
+                )
+                ssl_input_wav = torch.where(
+                    wav_keep, degraded_waveform, torch.zeros_like(degraded_waveform)
+                )
+
+        ssl_cond = self._extract_ssl_features(
+            ssl_input_wav, valid_samples, mel_degraded.shape[-1]
+        )
 
         # Anti-collapse text dropout enabling CFG
+        bsz = mel_clean.shape[0]
+        device = mel_clean.device
         text_dropped_frac = 0.0
+        text_drop_mask = torch.zeros(bsz, dtype=torch.bool, device=device)
         if self.config.use_text:
             assert phoneme_ids is not None and phoneme_padding is not None
             if self.training:
-                phoneme_ids, phoneme_padding, text_dropped_frac = self._apply_text_dropout(
-                    phoneme_ids, phoneme_padding
+                phoneme_ids, phoneme_padding, text_drop_mask, text_dropped_frac = (
+                    self._apply_text_dropout_with_mask(phoneme_ids, phoneme_padding)
                 )
         phoneme_feats, phoneme_pad = self._encode_phonemes(phoneme_ids, phoneme_padding)
 
-        bsz = mel_clean.shape[0]
-        device = mel_clean.device
         if self.config.time_sampling == "logit_normal":
             t = torch.sigmoid(torch.randn(bsz, device=device)).clamp(1e-4, 1.0 - 1e-4)
         else:
@@ -822,30 +1086,23 @@ class MiniFlowSE(nn.Module):
         x_t = (1.0 - (1.0 - sigma) * t_view) * x0 + t_view * mel_clean
         target_v = mel_clean - (1.0 - sigma) * x0
 
+        raw_out, obs_float, h_norm = self._forward_backbone_with_hidden(
+            x_t,
+            t,
+            mel_degraded,
+            cond_observed,
+            valid_frames=valid_frames,
+            ssl_cond=ssl_cond,
+            phoneme_feats=phoneme_feats,
+            phoneme_padding=phoneme_pad,
+        )
         if self.config.prediction_type == "x1":
-            pred_x1 = self.predict_x1(
-                x_t,
-                t,
-                mel_degraded,
-                cond_observed,
-                valid_frames=valid_frames,
-                ssl_cond=ssl_cond,
-                phoneme_feats=phoneme_feats,
-                phoneme_padding=phoneme_pad,
-            )
+            pred_x1 = obs_float * mel_degraded.to(raw_out.dtype) + raw_out
+            pred_x1 = pred_x1 * valid_frames.to(pred_x1.dtype).unsqueeze(1)
             diff = pred_x1 - mel_clean
             frame_loss = (diff.abs() + 0.5 * diff.square()).mean(dim=1)  # [B, T]
         else:
-            pred_v = self.predict_velocity(
-                x_t,
-                t,
-                mel_degraded,
-                cond_observed,
-                valid_frames=valid_frames,
-                ssl_cond=ssl_cond,
-                phoneme_feats=phoneme_feats,
-                phoneme_padding=phoneme_pad,
-            )
+            pred_v = raw_out * valid_frames.to(raw_out.dtype).unsqueeze(1)
             frame_loss = (pred_v - target_v).square().mean(dim=1)  # [B, T]
 
         # Weight loss higher on time-masked / missing frames to prevent modality collapse
@@ -859,6 +1116,19 @@ class MiniFlowSE(nn.Module):
         )
         weights = weights * valid_frames.to(frame_loss.dtype)
         total_loss = (frame_loss * weights).sum() / weights.sum().clamp_min(1.0)
+
+        ctc_loss: torch.Tensor | None = None
+        if (
+            self.ctc_head is not None
+            and self.config.ctc_loss_weight > 0.0
+            and phoneme_ids is not None
+        ):
+            ctc_loss = self._compute_auxiliary_ctc_loss(
+                h_norm, phoneme_ids, valid_frames, text_drop_mask
+            )
+            total_loss = total_loss + float(self.config.ctc_loss_weight) * ctc_loss.to(
+                total_loss.dtype
+            )
 
         masked_count = masked_frames.sum()
         masked_loss = (
@@ -879,6 +1149,7 @@ class MiniFlowSE(nn.Module):
             observed_loss=observed_loss,
             masked_frame_fraction=masked_frac,
             text_dropped_fraction=text_dropped_frac,
+            ctc_loss=ctc_loss,
         )
 
     @staticmethod
@@ -1011,9 +1282,21 @@ class MiniFlowSE(nn.Module):
         mel_norm: torch.Tensor,
         target_length_16k: int,
     ) -> torch.Tensor:
-        """Convert normalized Mel back to 16 kHz waveform using frozen Vocos."""
+        """Convert normalized Mel back to 16 kHz waveform using frozen HiFi-GAN 16 kHz or Vocos."""
         if self.vocos is None:
-            raise RuntimeError("A frozen Vocos model must be attached to decode Mel to waveform")
+            raise RuntimeError("A frozen neural vocoder must be attached to decode Mel to waveform")
+        if self.config.vocoder_type == "hifigan_16k":
+            mel_raw = self.mel_extractor.denormalize(mel_norm.float()).clamp(-11.6, 4.0)
+            wav_16k = self.vocos.decode(mel_raw)
+            if wav_16k.ndim == 3:
+                wav_16k = wav_16k.squeeze(1)
+            cur_len = wav_16k.shape[-1]
+            if cur_len > target_length_16k:
+                wav_16k = wav_16k[..., :target_length_16k]
+            elif cur_len < target_length_16k:
+                wav_16k = F.pad(wav_16k, (0, target_length_16k - cur_len))
+            return wav_16k.clamp(-1.0, 1.0)
+
         mel_raw = self.mel_extractor.denormalize(mel_norm.float()).clamp(-16.2, 5.0)
         wav_24k = self.vocos.decode(mel_raw)
         if wav_24k.ndim == 3:
@@ -1055,6 +1338,19 @@ class MiniFlowSE(nn.Module):
             seed=seed,
         )
         restored = self.decode_mel_to_waveform(pred_mel, target_length_16k=degraded_waveform.shape[-1])
+        if self.config.compose_observed_waveform:
+            restored = in_gap_boundary_align_and_blend(
+                degraded_waveform,
+                restored,
+                time_observed,
+                valid_samples,
+                wave_unet_prediction=None,
+                context_window_samples=800,
+                edge_ramp_samples=64,
+                max_lag_samples=16,
+                match_local_rms=True,
+                align_polarity=True,
+            ).restored_waveform
         restored = torch.where(valid_samples, restored, torch.zeros_like(restored))
         return MiniFlowSERestoreOutput(
             restored_waveform=restored,
@@ -1062,6 +1358,26 @@ class MiniFlowSE(nn.Module):
             degraded_mel=deg_mel,
             frame_observed=cond_obs,
         )
+
+
+class HiFiGAN16kVocoderWrapper(nn.Module):
+    """Thin ``.decode(mel)`` wrapper around SpeechBrain's frozen 16 kHz HiFi-GAN vocoder."""
+
+    def __init__(self, hifigan_model: nn.Module, device: torch.device | str = "cpu") -> None:
+        super().__init__()
+        self.hifigan = hifigan_model
+        self._device = torch.device(device)
+        self.hifigan.eval()
+        for p in self.hifigan.parameters():
+            p.requires_grad_(False)
+
+    @torch.no_grad()
+    def decode(self, mel: torch.Tensor) -> torch.Tensor:
+        """Decode unnormalized 80-bin Log-Mel ``[B, 80, T]`` to 16 kHz waveform ``[B, T_wav]``."""
+        wav = self.hifigan.decode_batch(mel.to(self._device).float())
+        if wav.ndim == 3:
+            wav = wav.squeeze(1)
+        return wav.to(mel.device)
 
 
 def load_frozen_wavlm(
@@ -1095,3 +1411,23 @@ def load_frozen_vocos(
     for p in vocos.parameters():
         p.requires_grad_(False)
     return vocos.to(device)
+
+
+def load_frozen_hifigan_16k(
+    model_id: str = "speechbrain/tts-hifigan-libritts-16kHz",
+    device: torch.device | str = "cpu",
+    *,
+    savedir: str | None = None,
+) -> HiFiGAN16kVocoderWrapper:
+    """Load frozen SpeechBrain native 16 kHz LibriTTS HiFi-GAN vocoder."""
+    from speechbrain.inference.vocoders import HIFIGAN  # type: ignore[import-not-found]
+
+    cache_dir = savedir or f"/tmp/speechbrain_cache/{model_id.replace('/', '_')}"
+    dev = torch.device(device)
+    hifi = HIFIGAN.from_hparams(
+        source=model_id,
+        savedir=cache_dir,
+        run_opts={"device": str(dev)},
+    )
+    hifi.eval()
+    return HiFiGAN16kVocoderWrapper(hifi, device=dev)

@@ -19,7 +19,6 @@ from torch.utils.data import DataLoader
 
 from speech_restore.data.gsr_degradation import (
     DEFAULT_GSR_CONFIG,
-    GSR_REGIMES,
     GSRDegradationConfig,
     GSRRegime,
     GSRSpeechShardDataset,
@@ -29,6 +28,7 @@ from speech_restore.data.shards import deterministic_subset_ids
 from speech_restore.models.mini_flowse import (
     MiniFlowSE,
     MiniFlowSEConfig,
+    load_frozen_hifigan_16k,
     load_frozen_vocos,
     load_frozen_wavlm,
 )
@@ -180,7 +180,8 @@ def run_gsr_training_from_config(
     est_batches = max(1, (n_train if n_train > 0 else 44_472) // bsz)
     print(
         f"[{cfg['run_name']}] device={dev} trainable_params={model.trainable_parameter_count():,} "
-        f"use_text={model_cfg.use_text} use_wavlm={model_cfg.use_wavlm} "
+        f"vocoder={model_cfg.vocoder_type} use_text={model_cfg.use_text} "
+        f"use_wavlm={model_cfg.use_wavlm} ctc_w={model_cfg.ctc_loss_weight} "
         f"phonemizer={phonemizer.backend if phonemizer else 'none'} "
         f"train_examples={n_train} epochs={train_cfg.epochs}"
     )
@@ -253,8 +254,11 @@ def _build_eval_predict_fn(
             if model_cfg.use_wavlm
             else None
         )
-        vocos = load_frozen_vocos(model_cfg.vocos_model_id, device=device)
-        model = MiniFlowSE(model_cfg, ssl_encoder=ssl_encoder, vocos_model=vocos).to(device)
+        if model_cfg.vocoder_type == "hifigan_16k":
+            vocoder: Any = load_frozen_hifigan_16k(model_cfg.hifigan_model_id, device=device)
+        else:
+            vocoder = load_frozen_vocos(model_cfg.vocos_model_id, device=device)
+        model = MiniFlowSE(model_cfg, ssl_encoder=ssl_encoder, vocos_model=vocoder).to(device)
         model.load_trainable_state_dict(ckpt["trainable_state_dict"])
         model.eval()
 
@@ -360,8 +364,9 @@ def run_gsr_evaluation_from_config(
         nfe_steps_override=nfe_steps,
     )
 
+    available_regimes = list(gsr_config.regime_names)
     regimes: list[GSRRegime] = [
-        r for r in eval_cfg.get("regimes", list(GSR_REGIMES)) if r in GSR_REGIMES
+        r for r in eval_cfg.get("regimes", available_regimes) if r in available_regimes
     ]
     exported_csvs: list[Path] = []
     run_base = str(cfg["run_name"])
