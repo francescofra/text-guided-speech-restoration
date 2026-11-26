@@ -179,3 +179,147 @@ def test_mini_flowse_audio_only_and_trainer_resume(tmp_path: Path) -> None:
     assert (tmp_path / "run" / "best.pt").is_file()
     assert (tmp_path / "run" / "latest.pt").is_file()
     assert (tmp_path / "run" / "history.json").is_file()
+
+
+def test_x1_residual_ode_recovers_mel_degraded_when_delta_zero() -> None:
+    cfg = MiniFlowSEConfig(
+        hidden_dim=32,
+        depth=1,
+        heads=4,
+        ff_dim=64,
+        time_dim=32,
+        use_text=False,
+        use_wavlm=False,
+        prediction_type="x1",
+    )
+    model = MiniFlowSE(cfg)
+    with torch.no_grad():
+        model.final_proj.weight.zero_()
+        model.final_proj.bias.zero_()
+    model.eval()
+
+    t = torch.arange(8_000, dtype=torch.float32) / 16_000.0
+    wav = (0.3 * torch.sin(2 * torch.pi * 440.0 * t)).unsqueeze(0)
+    obs = torch.ones_like(wav, dtype=torch.bool)
+    valid = torch.ones_like(wav, dtype=torch.bool)
+
+    pred_mel, deg_mel, _, _ = model.sample_mel(
+        wav, obs, valid, nfe_steps=10, cfg_scale=0.0, sway_coef=0.0, solver="midpoint", seed=7
+    )
+    assert float((pred_mel - deg_mel).abs().mean()) < 1e-2
+
+
+def test_hifigan_16k_mel_extractor_shape_and_floor() -> None:
+    from speech_restore.models.mini_flowse import HiFiGAN16kMelExtractor
+
+    ext = HiFiGAN16kMelExtractor()
+    wav = torch.zeros(2, 16_000)
+    mel_raw = ext.extract_raw(wav)
+    assert mel_raw.shape[0] == 2 and mel_raw.shape[1] == 80
+    assert mel_raw.shape[2] == 62  # (16000 + 2*384 - 1024)//256 + 1 == 62
+    assert torch.isfinite(mel_raw).all()
+    assert abs(float(mel_raw.min()) - float(torch.log(torch.tensor(1e-5)))) < 1e-4
+
+
+def test_method_a_flowse_16k_ctc_loss_and_bit_exact_observed_composition() -> None:
+    cfg = MiniFlowSEConfig(
+        vocoder_type="hifigan_16k",
+        n_mels=80,
+        mel_mean=-6.0,
+        mel_std=2.5,
+        hidden_dim=48,
+        depth=2,
+        heads=4,
+        ff_dim=96,
+        time_dim=32,
+        text_layers=1,
+        use_text=True,
+        use_wavlm=True,
+        ssl_dim=32,
+        ssl_proj_dim=16,
+        ssl_num_layers=4,
+        audio_time_mask_prob=1.0,
+        text_dropout_prob=0.0,
+        masked_loss_weight=4.0,
+        ctc_loss_weight=0.25,
+        compose_observed_waveform=True,
+    )
+    ssl = _MockFrozenWavLM(hidden_size=32, num_layers=4)
+    vocoder = _MockFrozenVocos(hop_length=cfg.vocos_hop_length, n_mels=80)
+    model = MiniFlowSE(cfg, ssl_encoder=ssl, vocoder=vocoder)
+    phonemizer = EnglishPhonemizer(backend="fallback")
+
+    batch = _make_dummy_batch(batch_size=2, length=16_000)
+    inp = batch["model_inputs"]
+    p_ids, p_pad = phonemizer.encode_batch(inp["text"])
+
+    model.train()
+    loss_out = model.compute_cfm_loss(
+        inp["degraded_waveform"],
+        batch["targets"]["clean_waveform"],
+        inp["time_observed"],
+        inp["valid_samples"],
+        phoneme_ids=p_ids,
+        phoneme_padding=p_pad,
+    )
+    assert loss_out.ctc_loss is not None
+    assert torch.isfinite(loss_out.ctc_loss)
+    assert torch.isfinite(loss_out.total_loss)
+    loss_out.total_loss.backward()
+
+    assert model.ctc_head is not None and model.ctc_head.weight.grad is not None
+    assert float(model.ctc_head.weight.grad.abs().sum()) > 0.0
+    assert all(p.grad is None for p in ssl.parameters())
+    assert all(p.grad is None for p in vocoder.parameters())
+
+    compact = model.trainable_state_dict()
+    model.load_trainable_state_dict(compact)
+
+    model.eval()
+    restored = model.restore_waveform(
+        inp["degraded_waveform"],
+        inp["time_observed"],
+        inp["valid_samples"],
+        phoneme_ids=p_ids,
+        phoneme_padding=p_pad,
+        nfe_steps=3,
+        cfg_scale=1.5,
+        seed=123,
+    )
+    obs_valid = inp["time_observed"] & inp["valid_samples"]
+    obs_max_err = float(
+        (restored.restored_waveform[obs_valid] - inp["degraded_waveform"][obs_valid]).abs().max()
+    )
+    assert obs_max_err == 0.0, f"Expected bit-exact observed samples, got {obs_max_err}"
+
+
+def test_method_a_inpainting_full_parameter_budget() -> None:
+    cfg_path = (
+        Path(__file__).resolve().parents[1]
+        / "configs"
+        / "inpainting"
+        / "ablation_3_flowse16k_text_ctc_cfg.json"
+    )
+    cfg = MiniFlowSEConfig.from_dict(json.loads(cfg_path.read_text(encoding="utf-8"))["model"])
+    model = MiniFlowSE(cfg, ssl_encoder=None, vocoder=None)
+    params = model.trainable_parameter_count()
+    assert 5_000_000 <= params <= 20_000_000, f"Unexpected trainable parameter count: {params:,}"
+
+
+def test_hifigan_wrapper_strips_symmetric_inference_padding() -> None:
+    from speech_restore.models.mini_flowse import HiFiGAN16kVocoderWrapper
+
+    class _PaddedMockHiFiGAN(nn.Module):
+        def decode_batch(self, mel: torch.Tensor) -> torch.Tensor:
+            # Simulate SpeechBrain inference_padding=5 frames on each side (5*256 = 1280 samples)
+            bsz, _, frames = mel.shape
+            core = torch.arange(frames * 256, dtype=torch.float32).unsqueeze(0).expand(bsz, -1)
+            pad = torch.full((bsz, 5 * 256), -999.0)
+            return torch.cat((pad, core, pad), dim=-1).unsqueeze(1)
+
+    wrapper = HiFiGAN16kVocoderWrapper(_PaddedMockHiFiGAN(), device="cpu", hop_length=256)
+    mel = torch.zeros(2, 80, 10)
+    wav = wrapper.decode(mel)
+    assert wav.shape == (2, 10 * 256)
+    assert float(wav[0, 0]) == 0.0
+    assert float(wav[0, -1]) == float(10 * 256 - 1)

@@ -21,7 +21,7 @@ import math
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
 import torch
@@ -29,13 +29,13 @@ import torch.nn.functional as F
 
 from .shards import SpeechShardDataset
 
-GSRRegime = Literal["mild", "severe", "extreme"]
-GSR_REGIMES: tuple[GSRRegime, ...] = ("mild", "severe", "extreme")
+GSRRegime = str
+GSR_REGIMES: tuple[str, ...] = ("mild", "severe", "extreme")
 
 
 @dataclass(frozen=True)
 class GSRRegimeConfig:
-    snr_db_range: tuple[float, float]
+    snr_db_range: tuple[float, float] | None = None
     reverb_rt60_range: tuple[float, float] | None = None
     reverb_wet_range: tuple[float, float] | None = None
     lowpass_cutoff_hz: float | None = None
@@ -48,12 +48,14 @@ class GSRRegimeConfig:
 class GSRDegradationConfig:
     sample_rate: int = 16_000
     seed: int = 20_260_829
-    regime_probabilities: tuple[float, float, float] = (0.25, 0.35, 0.40)
+    regime_probabilities: tuple[float, ...] = (0.25, 0.35, 0.40)
+    regime_names: tuple[str, ...] = ("mild", "severe", "extreme")
     mild: GSRRegimeConfig = GSRRegimeConfig(
         snr_db_range=(5.0, 15.0),
         reverb_rt60_range=(0.15, 0.35),
         reverb_wet_range=(0.15, 0.35),
     )
+    medium: GSRRegimeConfig | None = None
     severe: GSRRegimeConfig = GSRRegimeConfig(
         snr_db_range=(-5.0, 0.0),
         reverb_rt60_range=None,
@@ -70,10 +72,16 @@ class GSRDegradationConfig:
         time_mask_ratio_range=(0.20, 0.30),
         time_mask_block_ms_range=(100.0, 300.0),
     )
+    extra_regimes: tuple[tuple[str, GSRRegimeConfig], ...] = ()
 
     def regime_config(self, regime: GSRRegime) -> GSRRegimeConfig:
+        for name, cfg in self.extra_regimes:
+            if name == regime:
+                return cfg
         if regime == "mild":
             return self.mild
+        if regime == "medium" and self.medium is not None:
+            return self.medium
         if regime == "severe":
             return self.severe
         if regime == "extreme":
@@ -84,7 +92,11 @@ class GSRDegradationConfig:
     def from_dict(cls, payload: dict[str, Any]) -> GSRDegradationConfig:
         def _parse_regime(raw: dict[str, Any]) -> GSRRegimeConfig:
             return GSRRegimeConfig(
-                snr_db_range=(float(raw["snr_db_range"][0]), float(raw["snr_db_range"][1])),
+                snr_db_range=(
+                    (float(raw["snr_db_range"][0]), float(raw["snr_db_range"][1]))
+                    if raw.get("snr_db_range") is not None
+                    else None
+                ),
                 reverb_rt60_range=(
                     (float(raw["reverb_rt60_range"][0]), float(raw["reverb_rt60_range"][1]))
                     if raw.get("reverb_rt60_range") is not None
@@ -126,15 +138,33 @@ class GSRDegradationConfig:
                 ),
             )
 
-        probs = payload.get("regime_probabilities", [0.25, 0.35, 0.40])
         regimes = payload.get("regimes", {})
+        parsed = {str(name): _parse_regime(raw) for name, raw in regimes.items()}
+        regime_names = tuple(parsed.keys()) if parsed else ("mild", "severe", "extreme")
+        probs_raw = payload.get("regime_probabilities")
+        if probs_raw is not None:
+            probs = tuple(float(p) for p in probs_raw)
+        elif len(regime_names) == 3:
+            probs = (0.25, 0.35, 0.40)
+        else:
+            probs = tuple(1.0 / len(regime_names) for _ in regime_names)
+        if len(probs) != len(regime_names):
+            raise ValueError(
+                f"regime_probabilities length ({len(probs)}) != regimes length ({len(regime_names)})"
+            )
+        known = {"mild", "medium", "severe", "extreme"}
+        extras = tuple((k, v) for k, v in parsed.items() if k not in known)
+        defaults = cls()
         return cls(
             sample_rate=int(payload.get("sample_rate", 16_000)),
             seed=int(payload.get("seed", 20_260_829)),
-            regime_probabilities=(float(probs[0]), float(probs[1]), float(probs[2])),
-            mild=_parse_regime(regimes["mild"]) if "mild" in regimes else cls().mild,
-            severe=_parse_regime(regimes["severe"]) if "severe" in regimes else cls().severe,
-            extreme=_parse_regime(regimes["extreme"]) if "extreme" in regimes else cls().extreme,
+            regime_probabilities=probs,
+            regime_names=regime_names,
+            mild=parsed.get("mild", defaults.mild),
+            medium=parsed.get("medium"),
+            severe=parsed.get("severe", defaults.severe),
+            extreme=parsed.get("extreme", defaults.extreme),
+            extra_regimes=extras,
         )
 
 
@@ -160,12 +190,13 @@ def choose_gsr_regime(
     epoch: int,
     config: GSRDegradationConfig = DEFAULT_GSR_CONFIG,
 ) -> GSRRegime:
-    """Deterministically select one of mild/severe/extreme for training."""
+    """Deterministically select one of the configured degradation regimes for training."""
     rng = _seeded_rng(example_id, epoch, "gsr-regime", config.seed)
     probs = np.asarray(config.regime_probabilities, dtype=np.float64)
     probs = probs / probs.sum()
-    index = int(rng.choice(len(GSR_REGIMES), p=probs))
-    return GSR_REGIMES[index]
+    names = config.regime_names
+    index = int(rng.choice(len(names), p=probs))
+    return names[index]
 
 
 def _generate_colored_noise(length: int, rng: np.random.Generator) -> tuple[np.ndarray, str]:
@@ -371,10 +402,13 @@ def apply_gsr_degradation(
         work, clip_meta = apply_clipping(work, pct)
         meta["clipping"] = clip_meta
 
-    # 4. Additive noise at target SNR
-    snr_db = float(rng.uniform(*rcfg.snr_db_range))
-    work, noise_meta = apply_additive_noise(work, snr_db, rng)
-    meta["noise"] = noise_meta
+    # 4. Additive noise at target SNR (optional; skipped for clean gap-only inpainting)
+    if rcfg.snr_db_range is not None:
+        snr_db = float(rng.uniform(*rcfg.snr_db_range))
+        work, noise_meta = apply_additive_noise(work, snr_db, rng)
+        meta["noise"] = noise_meta
+    else:
+        meta["noise"] = None
 
     # Peak safety clamp before time-masking
     peak = float(work.abs().max())
@@ -404,7 +438,7 @@ def apply_gsr_degradation(
 
 
 class GSRSpeechShardDataset(SpeechShardDataset):
-    """Stream clean targets and on-the-fly 3-regime GSR corruptions from TAR shards."""
+    """Stream clean targets and on-the-fly 3-regime GSR corruptions from TAR or unpacked shards."""
 
     def __init__(
         self,
@@ -418,21 +452,92 @@ class GSRSpeechShardDataset(SpeechShardDataset):
         verify_audio_hash: bool = True,
         include_ids: Iterable[str] | None = None,
     ) -> None:
-        super().__init__(
-            root=root,
-            split=split,
-            training=training,
-            shuffle_buffer=shuffle_buffer,
-            verify_audio_hash=verify_audio_hash,
-            include_ids=include_ids,
-        )
+        import json
+
+        from torch.utils.data import IterableDataset
+
+        from .degradation import DEFAULT_PROTOCOL
+
+        IterableDataset.__init__(self)
+        self.root = Path(root)
+        self.split = split
+        self.training = training
+        self.shuffle_buffer = shuffle_buffer
+        self.protocol = DEFAULT_PROTOCOL
+        self.verify_audio_hash = verify_audio_hash
+        self.epoch = 0
         self.gsr_config = gsr_config
         self.forced_regime = forced_regime
+
+        manifest = self.root / "manifests" / f"{split}.jsonl"
+        records = [json.loads(line) for line in manifest.read_text().splitlines() if line]
+        if include_ids is not None:
+            requested = {str(example_id) for example_id in include_ids}
+            records = [row for row in records if str(row["id"]) in requested]
+            found = {str(row["id"]) for row in records}
+            missing = requested - found
+            if missing:
+                preview = sorted(missing)[:5]
+                raise ValueError(f"Subset IDs absent from {split!r} manifest: {preview}")
+            if not records:
+                raise ValueError("include_ids selected no records")
+
+        self.by_member = {row["materialized_audio"]["member"]: row for row in records}
+        self._records_by_shard_stem: dict[str, list[dict[str, Any]]] = {}
+        for row in records:
+            shard_name = str(row["materialized_audio"].get("shard", ""))
+            stem = shard_name.removesuffix(".tar")
+            if stem:
+                self._records_by_shard_stem.setdefault(stem, []).append(row)
+
+        shards_dir = self.root / "shards"
+        tar_shards = sorted(shards_dir.glob(f"{split}-*.tar"))
+        dir_shards = [p for p in sorted(shards_dir.glob(f"{split}-*")) if p.is_dir()]
+        self.shards = tar_shards if tar_shards else dir_shards
+        if not self.shards:
+            raise FileNotFoundError(
+                f"No TAR or unpacked directory shards found for split {split!r} under {shards_dir}"
+            )
+
+    def _build_item(self, payload: bytes, record: dict[str, Any]) -> dict[str, Any]:
+        clean = self._decode(payload, record)
+        result = apply_gsr_degradation(
+            clean,
+            str(record["id"]),
+            self.epoch if self.training else 0,
+            forced_regime=self.forced_regime,
+            config=self.gsr_config,
+        )
+        return {
+            "id": str(record["id"]),
+            "text": record["text_normalized"],
+            "clean": clean,
+            "corrupted": result.waveform,
+            "time_observed": result.time_observed,
+            "regime": result.regime,
+            "analysis_metadata": result.analysis_metadata,
+        }
 
     def _items(self, shards: Iterable[Path]) -> Iterator[dict[str, Any]]:
         import tarfile
 
         for shard_path in shards:
+            if shard_path.is_dir():
+                candidates = self._records_by_shard_stem.get(shard_path.name)
+                if candidates is None:
+                    candidates = list(self.by_member.values())
+                for record in candidates:
+                    member_rel = str(record["materialized_audio"]["member"])
+                    file_path = shard_path / member_rel
+                    if not file_path.is_file():
+                        alt = shard_path / Path(member_rel).name
+                        if alt.is_file():
+                            file_path = alt
+                        else:
+                            continue
+                    yield self._build_item(file_path.read_bytes(), record)
+                continue
+
             with tarfile.open(shard_path, "r") as archive:
                 for member in archive:
                     if not member.isfile() or member.name not in self.by_member:
@@ -441,23 +546,7 @@ class GSRSpeechShardDataset(SpeechShardDataset):
                     if extracted is None:
                         raise ValueError(f"Could not extract {member.name} from {shard_path}")
                     record = self.by_member[member.name]
-                    clean = self._decode(extracted.read(), record)
-                    result = apply_gsr_degradation(
-                        clean,
-                        str(record["id"]),
-                        self.epoch if self.training else 0,
-                        forced_regime=self.forced_regime,
-                        config=self.gsr_config,
-                    )
-                    yield {
-                        "id": str(record["id"]),
-                        "text": record["text_normalized"],
-                        "clean": clean,
-                        "corrupted": result.waveform,
-                        "time_observed": result.time_observed,
-                        "regime": result.regime,
-                        "analysis_metadata": result.analysis_metadata,
-                    }
+                    yield self._build_item(extracted.read(), record)
 
 
 def collate_gsr_batch(items: list[dict[str, Any]]) -> dict[str, Any]:

@@ -212,6 +212,8 @@ def train_gsr_epoch(
         totals["observed_loss"] += float(out.observed_loss.detach()) * bsz
         totals["masked_frame_fraction"] += float(out.masked_frame_fraction) * bsz
         totals["text_dropped_fraction"] += float(out.text_dropped_fraction) * bsz
+        if out.ctc_loss is not None:
+            totals["ctc_loss"] += float(out.ctc_loss.detach()) * bsz
 
     # Flush trailing accumulated gradients
     if micro_step > 0 and micro_step % accum != 0:
@@ -288,6 +290,8 @@ def evaluate_gsr_validation_loss(
                 sums[group]["total_loss"] += float(out.total_loss) * n
                 sums[group]["masked_loss"] += float(out.masked_loss) * n
                 sums[group]["observed_loss"] += float(out.observed_loss) * n
+                if out.ctc_loss is not None:
+                    sums[group]["ctc_loss"] += float(out.ctc_loss) * n
     finally:
         torch.set_rng_state(cpu_state)
         if cuda_states is not None:
@@ -384,16 +388,34 @@ def fit_mini_flowse(
     actual_resume = resume_path or (latest_ckpt if latest_ckpt.is_file() else None)
     if actual_resume is not None and actual_resume.is_file():
         ckpt = torch.load(actual_resume, map_location=device, weights_only=False)
-        model.load_trainable_state_dict(ckpt["trainable_state_dict"])
-        optimizer.load_state_dict(ckpt["optimizer_state_dict"])
-        if ckpt.get("scaler_state_dict"):
-            scaler.load_state_dict(ckpt["scaler_state_dict"])
-        if ema is not None and ckpt.get("ema_state_dict"):
-            ema.load_state_dict(ckpt["ema_state_dict"], device=device)
-        start_epoch = int(ckpt["epoch"]) + 1
-        global_step = int(ckpt["global_step"])
-        best_val_loss = float(ckpt["best_val_loss"])
-        history = list(ckpt.get("history", []))
+        ckpt_mcfg = ckpt.get("model_config", {})
+        same_pred = ckpt_mcfg.get("prediction_type", "velocity") == model.config.prediction_type
+        same_vocoder = ckpt_mcfg.get("vocoder_type", "vocos_24k") == model.config.vocoder_type
+        same_ctc = (float(ckpt_mcfg.get("ctc_loss_weight", 0.0)) > 0.0) == (
+            model.config.ctc_loss_weight > 0.0
+        )
+        same_stats = (
+            abs(float(ckpt_mcfg.get("mel_mean", -5.5)) - model.config.mel_mean) < 1e-4
+            and abs(float(ckpt_mcfg.get("mel_std", 2.5)) - model.config.mel_std) < 1e-4
+        )
+        if resume_path is not None or (same_pred and same_vocoder and same_ctc and same_stats):
+            model.load_trainable_state_dict(ckpt["trainable_state_dict"])
+            optimizer.load_state_dict(ckpt["optimizer_state_dict"])
+            if ckpt.get("scaler_state_dict"):
+                scaler.load_state_dict(ckpt["scaler_state_dict"])
+            if ema is not None and ckpt.get("ema_state_dict"):
+                ema.load_state_dict(ckpt["ema_state_dict"], device=device)
+            start_epoch = int(ckpt["epoch"]) + 1
+            global_step = int(ckpt["global_step"])
+            best_val_loss = float(ckpt["best_val_loss"])
+            history = list(ckpt.get("history", []))
+        else:
+            print(
+                f"Ignoring incompatible checkpoint {actual_resume} "
+                f"(vocoder={ckpt_mcfg.get('vocoder_type', 'vocos_24k')!r}, "
+                f"prediction_type={ckpt_mcfg.get('prediction_type', 'velocity')!r}, "
+                f"mel_mean={ckpt_mcfg.get('mel_mean')}); starting fresh."
+            )
 
     total_steps = max(
         1,
@@ -469,6 +491,21 @@ def fit_mini_flowse(
             "validation": val_metrics,
         }
         history.append(record)
+        by_reg = val_metrics.get("by_regime", {})
+        canonical = ("mild", "medium", "severe", "extreme")
+        ordered_regs = [r for r in canonical if r in by_reg] + [
+            r for r in sorted(by_reg) if r not in canonical
+        ]
+        reg_str = " ".join(f"{r}={float(by_reg[r]['total_loss']):.4f}" for r in ordered_regs)
+        ctc_str = (
+            f" ctc={train_metrics['ctc_loss']:.3f}" if "ctc_loss" in train_metrics else ""
+        )
+        print(
+            f"epoch {epoch + 1:02d}/{train_config.epochs} ({record['elapsed_s']:.1f}s) | "
+            f"train={train_metrics['total_loss']:.4f}{ctc_str} val={val_loss:.4f} best={best_val_loss:.4f} "
+            f"[{reg_str}] lr={train_metrics['learning_rate']:.2e}",
+            flush=True,
+        )
 
         save_gsr_checkpoint(
             latest_ckpt,

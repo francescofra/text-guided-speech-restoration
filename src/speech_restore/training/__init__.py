@@ -10,6 +10,7 @@ from .gsr_eval import (
     GSREvaluationOptions,
     UTMOSScorer,
     WhisperTranscriber,
+    compute_paired_bootstrap_wer_table,
     compute_pesq_score,
     compute_stoi_score,
     evaluate_gsr_model,
@@ -17,6 +18,7 @@ from .gsr_eval import (
     log_spectral_distance_db,
     merge_ablation_csvs,
 )
+from .gsr_runner import run_gsr_evaluation_from_config, run_gsr_training_from_config
 from .gsr_trainer import (
     GSRTrainConfig,
     ModelEMA,
@@ -52,6 +54,7 @@ __all__ = [
     "aggregate_error_rates",
     "build_comparison_leaderboard",
     "build_restoration_components",
+    "compute_paired_bootstrap_wer_table",
     "compute_pesq_score",
     "compute_stoi_score",
     "edit_distance",
@@ -75,6 +78,8 @@ __all__ = [
     "paired_bootstrap_error_reduction",
     "paired_bootstrap_missing_l1",
     "paired_bootstrap_model_comparison",
+    "run_gsr_evaluation_from_config",
+    "run_gsr_training_from_config",
     "save_checkpoint",
     "save_gsr_checkpoint",
     "train_gsr_epoch",

@@ -1,0 +1,38 @@
+{
+  "name": "clean_inpainting_3regime_grid_v1",
+  "sample_rate": 16000,
+  "seed": 20260829,
+  "regime_probabilities": [0.25, 0.35, 0.40],
+  "regimes": {
+    "mild": {
+      "description": "Clean temporal packet-loss gaps only (5-8% missing in 40-80 ms blocks, zero additive noise)",
+      "snr_db_range": null,
+      "reverb_rt60_range": null,
+      "reverb_wet_range": null,
+      "lowpass_cutoff_hz": null,
+      "clip_percentile_range": null,
+      "time_mask_ratio_range": [0.05, 0.08],
+      "time_mask_block_ms_range": [40.0, 80.0]
+    },
+    "medium": {
+      "description": "Clean temporal packet-loss gaps only (12-16% missing in 80-160 ms blocks, zero additive noise)",
+      "snr_db_range": null,
+      "reverb_rt60_range": null,
+      "reverb_wet_range": null,
+      "lowpass_cutoff_hz": null,
+      "clip_percentile_range": null,
+      "time_mask_ratio_range": [0.12, 0.16],
+      "time_mask_block_ms_range": [80.0, 160.0]
+    },
+    "extreme": {
+      "description": "Clean severe temporal gaps only (22-32% missing in 150-300 ms multi-phoneme blocks, zero additive noise)",
+      "snr_db_range": null,
+      "reverb_rt60_range": null,
+      "reverb_wet_range": null,
+      "lowpass_cutoff_hz": null,
+      "clip_percentile_range": null,
+      "time_mask_ratio_range": [0.22, 0.32],
+      "time_mask_block_ms_range": [150.0, 300.0]
+    }
+  }
+}
