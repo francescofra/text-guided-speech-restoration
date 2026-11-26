@@ -304,3 +304,22 @@ def test_method_a_inpainting_full_parameter_budget() -> None:
     model = MiniFlowSE(cfg, ssl_encoder=None, vocoder=None)
     params = model.trainable_parameter_count()
     assert 5_000_000 <= params <= 20_000_000, f"Unexpected trainable parameter count: {params:,}"
+
+
+def test_hifigan_wrapper_strips_symmetric_inference_padding() -> None:
+    from speech_restore.models.mini_flowse import HiFiGAN16kVocoderWrapper
+
+    class _PaddedMockHiFiGAN(nn.Module):
+        def decode_batch(self, mel: torch.Tensor) -> torch.Tensor:
+            # Simulate SpeechBrain inference_padding=5 frames on each side (5*256 = 1280 samples)
+            bsz, _, frames = mel.shape
+            core = torch.arange(frames * 256, dtype=torch.float32).unsqueeze(0).expand(bsz, -1)
+            pad = torch.full((bsz, 5 * 256), -999.0)
+            return torch.cat((pad, core, pad), dim=-1).unsqueeze(1)
+
+    wrapper = HiFiGAN16kVocoderWrapper(_PaddedMockHiFiGAN(), device="cpu", hop_length=256)
+    mel = torch.zeros(2, 80, 10)
+    wav = wrapper.decode(mel)
+    assert wav.shape == (2, 10 * 256)
+    assert float(wav[0, 0]) == 0.0
+    assert float(wav[0, -1]) == float(10 * 256 - 1)

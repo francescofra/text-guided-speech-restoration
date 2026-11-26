@@ -1363,20 +1363,35 @@ class MiniFlowSE(nn.Module):
 class HiFiGAN16kVocoderWrapper(nn.Module):
     """Thin ``.decode(mel)`` wrapper around SpeechBrain's frozen 16 kHz HiFi-GAN vocoder."""
 
-    def __init__(self, hifigan_model: nn.Module, device: torch.device | str = "cpu") -> None:
+    def __init__(
+        self,
+        hifigan_model: nn.Module,
+        device: torch.device | str = "cpu",
+        *,
+        hop_length: int = 256,
+    ) -> None:
         super().__init__()
         self.hifigan = hifigan_model
         self._device = torch.device(device)
+        self.hop_length = int(hop_length)
         self.hifigan.eval()
         for p in self.hifigan.parameters():
             p.requires_grad_(False)
 
     @torch.no_grad()
     def decode(self, mel: torch.Tensor) -> torch.Tensor:
-        """Decode unnormalized 80-bin Log-Mel ``[B, 80, T]`` to 16 kHz waveform ``[B, T_wav]``."""
+        """Decode unnormalized 80-bin Log-Mel ``[B, 80, T]`` to time-aligned 16 kHz ``[B, T*256]``."""
         wav = self.hifigan.decode_batch(mel.to(self._device).float())
         if wav.ndim == 3:
             wav = wav.squeeze(1)
+        # SpeechBrain HifiganGenerator.inference() pads `inference_padding` frames on BOTH ends
+        # (default 5 frames = 1280 samples = 80 ms) and returns the padded waveform uncropped.
+        # Symmetrically strip those padding samples so output is sample-aligned with input audio.
+        expected_len = mel.shape[-1] * self.hop_length
+        extra = wav.shape[-1] - expected_len
+        if extra > 0:
+            trim_left = extra // 2
+            wav = wav[..., trim_left : trim_left + expected_len]
         return wav.to(mel.device)
 
 
@@ -1424,10 +1439,11 @@ def load_frozen_hifigan_16k(
 
     cache_dir = savedir or f"/tmp/speechbrain_cache/{model_id.replace('/', '_')}"
     dev = torch.device(device)
+    sb_device = f"cuda:{dev.index if dev.index is not None else 0}" if dev.type == "cuda" else "cpu"
     hifi = HIFIGAN.from_hparams(
         source=model_id,
         savedir=cache_dir,
-        run_opts={"device": str(dev)},
+        run_opts={"device": sb_device},
     )
     hifi.eval()
     return HiFiGAN16kVocoderWrapper(hifi, device=dev)
