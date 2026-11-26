@@ -129,6 +129,7 @@ def run_gsr_training_from_config(
         training=True,
         shuffle_buffer=int(data_cfg.get("shuffle_buffer", 512)),
         gsr_config=gsr_config,
+        verify_audio_hash=False,
         include_ids=train_ids,
     )
     val_ds = GSRSpeechShardDataset(
@@ -137,6 +138,7 @@ def run_gsr_training_from_config(
         training=False,
         shuffle_buffer=1,
         gsr_config=gsr_config,
+        verify_audio_hash=False,
         include_ids=val_ids,
     )
 
@@ -383,6 +385,7 @@ def run_gsr_evaluation_from_config(
                     shuffle_buffer=1,
                     gsr_config=gsr_config,
                     forced_regime=regime,
+                    verify_audio_hash=False,
                     include_ids=subset_ids,
                 )
                 loader = DataLoader(
