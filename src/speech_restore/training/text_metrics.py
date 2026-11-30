@@ -82,11 +82,26 @@ def paired_bootstrap_error_reduction(
         raise ValueError("Paired ASR record IDs do not match")
     identifiers = sorted(correct_by_id)
     for key in identifiers:
-        if int(correct_by_id[key]["reference_words"]) != int(comparison_by_id[key]["reference_words"]):
-            raise ValueError(f"Mismatched reference_words for ID {key!r}")
-        if int(correct_by_id[key]["reference_characters"]) != int(
-            comparison_by_id[key]["reference_characters"]
+        c_rec = correct_by_id[key]
+        m_rec = comparison_by_id[key]
+        for field in (
+            "word_errors",
+            "character_errors",
+            "reference_words",
+            "reference_characters",
         ):
+            c_val = float(c_rec[field])
+            m_val = float(m_rec[field])
+            if not (np.isfinite(c_val) and np.isfinite(m_val)):
+                raise ValueError(f"Non-finite {field} for ID {key!r}")
+            if field.startswith("reference_"):
+                if c_val <= 0 or m_val <= 0:
+                    raise ValueError(f"Non-positive {field} for ID {key!r}")
+            elif c_val < 0 or m_val < 0:
+                raise ValueError(f"Negative {field} for ID {key!r}")
+        if int(c_rec["reference_words"]) != int(m_rec["reference_words"]):
+            raise ValueError(f"Mismatched reference_words for ID {key!r}")
+        if int(c_rec["reference_characters"]) != int(m_rec["reference_characters"]):
             raise ValueError(f"Mismatched reference_characters for ID {key!r}")
     arrays = {}
     for prefix, records in (("correct", correct_by_id), ("comparison", comparison_by_id)):
@@ -109,8 +124,13 @@ def paired_bootstrap_error_reduction(
     def reductions(unit: str, denominators: np.ndarray) -> tuple[float, list[float]]:
         correct_errors = arrays[f"correct_{unit}_errors"]
         comparison_errors = arrays[f"comparison_{unit}_errors"]
-        point = comparison_errors.sum() / denominators.sum() - correct_errors.sum() / denominators.sum()
+        total_denom = float(denominators.sum())
+        if total_denom <= 0.0:
+            raise ValueError(f"Total reference {unit} denominator must be positive")
+        point = comparison_errors.sum() / total_denom - correct_errors.sum() / total_denom
         denominator_draws = denominators[indices].sum(axis=1)
+        if np.any(denominator_draws <= 0.0):
+            raise ValueError(f"Bootstrap draw has non-positive {unit} denominator")
         draws = (
             comparison_errors[indices].sum(axis=1) / denominator_draws
             - correct_errors[indices].sum(axis=1) / denominator_draws
