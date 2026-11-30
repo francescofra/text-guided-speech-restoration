@@ -19,7 +19,7 @@ Does a textual transcript allow reconstructing missing temporal segments of spee
 - [x] Align documentation with the text-guided speech inpainting direction;
 - [x] Freeze the Gilbert–Elliott-only configuration;
 - [x] Remove legacy unrelated tracks from the repository;
-- [x] Run post-modification tests and record results in `HANDOFF.md`.
+- [x] Run post-modification unit tests and verify baseline reproducibility.
 
 ## Phase 1 — Data Contract and Diagnostics
 

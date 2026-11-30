@@ -100,5 +100,5 @@ ruff check src tests scripts
 - **[`MODEL.md`](MODEL.md)** — Batch contract, final architectures (Baseline, Method A, Method B), and evaluation suite.
 - **[`DATASET.md`](DATASET.md)** — Speaker-disjoint LibriTTS-R 16 kHz audit and degradation regimes.
 - **[`notebooks/README.md`](notebooks/README.md)** — Guide to all Kaggle notebooks (`07–10` final + `01–06c` exploratory).
-- **[`RESEARCH_PIPELINE.md`](RESEARCH_PIPELINE.md)** and **[`HANDOFF.md`](HANDOFF.md)** — Complete research chronology and final operational handoff.
+- **[`RESEARCH_PIPELINE.md`](RESEARCH_PIPELINE.md)** — Complete research chronology across all experimental phases (`01–10`).
 - **[`artifacts/PROVENANCE.md`](artifacts/PROVENANCE.md)** — Exact separation between the frozen Kaggle code archive and post-audit defensive hardening.
