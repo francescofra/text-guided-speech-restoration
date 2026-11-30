@@ -88,8 +88,10 @@ def bandlimited_resample_waveform(
         (work.shape[0], new_bins), dtype=spectrum.dtype, device=work.device
     )
     resized_spectrum[:, :shared_bins] = spectrum[:, :shared_bins]
-    if target_length < orig_length and target_length % 2 == 0 and shared_bins > 1:
-        resized_spectrum[:, -1] = resized_spectrum[:, -1].real + 0j
+    if orig_length % 2 == 0 and target_length > orig_length and shared_bins > 1:
+        resized_spectrum[:, shared_bins - 1] = 0.5 * resized_spectrum[:, shared_bins - 1]
+    elif target_length < orig_length and target_length % 2 == 0 and shared_bins > 1:
+        resized_spectrum[:, -1] = 2.0 * resized_spectrum[:, -1].real + 0j
 
     resampled = torch.fft.irfft(resized_spectrum, n=target_length, dim=-1)
     resampled = resampled * (float(target_length) / float(orig_length))

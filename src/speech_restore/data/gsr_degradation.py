@@ -324,24 +324,25 @@ def apply_time_masking(
     block_ms_range: tuple[float, float],
     rng: np.random.Generator,
 ) -> tuple[torch.Tensor, torch.Tensor, dict[str, object]]:
-    """Zero out contiguous 100-300 ms blocks covering 20-30% of the utterance."""
+    """Zero out contiguous temporal blocks respecting the target missing-ratio budget."""
     total_samples = audio.numel()
     target_ratio = float(rng.uniform(ratio_range[0], ratio_range[1]))
-    target_masked = max(1, round(total_samples * target_ratio))
+    target_masked = max(1, min(total_samples, round(total_samples * target_ratio)))
 
     min_block = max(1, round(block_ms_range[0] * sample_rate / 1000.0))
     max_block = max(min_block, round(block_ms_range[1] * sample_rate / 1000.0))
     max_block = min(max_block, max(min_block, total_samples // 2))
+    effective_min_block = min(min_block, target_masked)
 
     observed = torch.ones(total_samples, dtype=torch.bool, device=audio.device)
-    spans_ms: list[list[float]] = []
     masked_count = 0
     attempts = 0
     while masked_count < target_masked and attempts < 32:
         remaining = target_masked - masked_count
-        upper = min(max_block, max(min_block, remaining))
-        block_len = int(rng.integers(min_block, upper + 1)) if upper > min_block else min_block
-        block_len = min(block_len, total_samples)
+        upper = min(max_block, remaining)
+        lower = min(effective_min_block, upper)
+        block_len = int(rng.integers(lower, upper + 1)) if upper > lower else upper
+        block_len = max(1, min(block_len, total_samples))
         max_start = max(0, total_samples - block_len)
         start = int(rng.integers(0, max_start + 1)) if max_start > 0 else 0
         end = min(total_samples, start + block_len)
@@ -349,9 +350,23 @@ def apply_time_masking(
         observed[start:end] = False
         after = int((~observed).sum().item())
         if after > before:
-            spans_ms.append([round(start * 1000.0 / sample_rate, 1), round(end * 1000.0 / sample_rate, 1)])
             masked_count = after
         attempts += 1
+
+    # Extract true disjoint burst spans directly from the realized observed mask
+    spans_ms: list[list[float]] = []
+    obs_list = observed.detach().cpu().tolist()
+    in_gap = False
+    gap_start = 0
+    for idx_s, is_obs in enumerate(obs_list):
+        if not is_obs and not in_gap:
+            gap_start = idx_s
+            in_gap = True
+        elif is_obs and in_gap:
+            spans_ms.append([round(gap_start * 1000.0 / sample_rate, 1), round(idx_s * 1000.0 / sample_rate, 1)])
+            in_gap = False
+    if in_gap:
+        spans_ms.append([round(gap_start * 1000.0 / sample_rate, 1), round(total_samples * 1000.0 / sample_rate, 1)])
 
     output = torch.where(observed, audio, torch.zeros_like(audio))
     realized_ratio = float((~observed).float().mean().item())
@@ -485,7 +500,12 @@ class GSRSpeechShardDataset(SpeechShardDataset):
             if not records:
                 raise ValueError("include_ids selected no records")
 
+        if len({str(row["id"]) for row in records}) != len(records):
+            raise ValueError(f"Duplicate utterance IDs detected in {split!r} manifest")
         self.by_member = {row["materialized_audio"]["member"]: row for row in records}
+        if len(self.by_member) != len(records):
+            raise ValueError(f"Duplicate shard member paths detected in {split!r} manifest")
+        self._expected_ids = {str(row["id"]) for row in records}
         self._records_by_shard_stem: dict[str, list[dict[str, Any]]] = {}
         for row in records:
             shard_name = str(row["materialized_audio"].get("shard", ""))
@@ -561,6 +581,12 @@ class GSRSpeechShardDataset(SpeechShardDataset):
                     seen_ids.add(item[0])
                     cached.append(item)
 
+        missing_payloads = self._expected_ids - seen_ids
+        if missing_payloads:
+            preview = sorted(missing_payloads)[:5]
+            raise FileNotFoundError(
+                f"Missing {len(missing_payloads)} audio payload(s) for split {self.split!r}: {preview}"
+            )
         self._cached_items = cached
 
     def _build_from_clean(self, example_id: str, text: str, clean: torch.Tensor) -> dict[str, Any]:

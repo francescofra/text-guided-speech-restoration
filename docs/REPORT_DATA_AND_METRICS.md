@@ -42,7 +42,7 @@ Verificato programmaticamente sui manifest ufficiali (`manifests/{train,validati
 | **STOI** | Sì | **↑** | `0.0 → 1.0` | Intelligibilità acustica (correlazione inviluppi spettrali a breve termine) |
 | **LSD (dB)** | Sì | **↓** | `0 → ∞ dB` | Distanza Log-Spettrale STFT (`n_fft=512, hop=128`), **invariante alla fase** |
 | **SI-SDR (dB)** | Sì | **↑** | `-∞ → +∞ dB` | Fedeltà di forma d'onda campione-per-campione (molto sensibile alla fase; penalizza i vocoder Mel neurali) |
-| **Paired Bootstrap CI95** | — | `CI_low > 0` | ΔWER / ΔCER | Significatività statistica appaiata clip-per-clip su `5,000` ricampionamenti ($p < 0.05$) |
+| **Paired Bootstrap CI95** | — | `CI_low > 0` | ΔWER / ΔCER | Intervallo percentile appaiato clip-per-clip su `5,000` ricampionamenti (CI 95% nominale senza correzione per molteplicità o speaker-clustering) |
 
 **Nota chiave:** Nessuna singola metrica basta da sola (`UTMOS` premia audio naturale anche con parole inventate in `shuffled`; `SI-SDR` penalizza tutti i vocoder Mel che non replicano la fase esatta; `WER` non misura la naturalezza timbrica).
 
@@ -140,9 +140,9 @@ Eseguito **una sola volta** con modelli congelati (`ablation_3` con `cfg_scale =
 
 ### 6.2 Paired Bootstrap CI95 su `test.clean` — Within-Model (`5,000` resample, `comparison - oracle`)
 
-**18 su 18 confronti statisticamente significativi ($p < 0.05$):**
+**18 su 18 confronti within-model con CI 95% percentile nominale che esclude lo zero** (senza correzione per molteplicità o clustering per speaker):
 
-| Modello | Confronto (`oracle` vs ...) | Regime | ΔWER ↑ | CI 95% WER | Sig. | ΔCER ↑ | CI 95% CER |
+| Modello | Confronto (`oracle` vs ...) | Regime | ΔWER ↑ | CI 95% WER | Esclude 0 | ΔCER ↑ | CI 95% CER |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
 | Method A Full | `null` | `mild` | `+1.47%` | `[+0.64%, +2.33%]` | **Sì** | `+0.95%` | `[+0.46%, +1.49%]` |
 | Method A Full | `null` | `medium` | `+8.33%` | `[+6.85%, +9.78%]` | **Sì** | `+6.13%` | `[+5.17%, +7.15%]` |
@@ -165,11 +165,11 @@ Eseguito **una sola volta** con modelli congelati (`ablation_3` con `cfg_scale =
 
 ### 6.3 Paired Bootstrap CI95 su `test.clean` — Cross-Model (`5,000` resample)
 
-| Riferimento | Confronto | Regime | ΔWER ↑ | CI 95% WER | Significativo |
+| Riferimento | Confronto | Regime | ΔWER ↑ | CI 95% WER | Esclude 0 |
 | :--- | :--- | :--- | :---: | :---: | :---: |
 | `Method A Full (oracle)` | `Wave-U-Net (null)` | `mild / medium / extreme` | `+6.00% / +13.37% / +18.56%` | `[+4.74,+7.33] / [+11.49,+15.34] / [+16.14,+21.07]` | **Sì / Sì / Sì** |
 | `Method A Full (oracle)` | `Method A Audio-only (null)` | `mild / medium / extreme` | `+0.89% / +7.69% / +22.20%` | `[+0.06,+1.78] / [+6.25,+9.16] / [+19.69,+24.72]` | **Sì / Sì / Sì** |
-| `Method B Hybrid (oracle)` | `Method A Full (oracle)` | `mild` | `+0.54%` | `[-0.26%, +1.36%]` | **No (pareggio statistico)** |
+| `Method B Hybrid (oracle)` | `Method A Full (oracle)` | `mild` | `+0.54%` | `[-0.26%, +1.36%]` | **No (WER non risolto dal CI; CER/UTMOS/PESQ/STOI favoriscono B, LSD favorisce A)** |
 | `Method B Hybrid (oracle)` | `Method A Full (oracle)` | `medium / extreme` | `+5.58% / +20.61%` | `[+4.20,+7.07] / [+18.60,+22.67]` | **Sì / Sì** |
 | `Method B Hybrid (oracle)` | `Method A Audio-only (null)` | `mild / medium / extreme` | `+1.44% / +13.27% / +42.81%` | `[+0.61,+2.32] / [+11.67,+14.94] / [+40.40,+45.11]` | **Sì / Sì / Sì** |
 | `Method B Hybrid (oracle)` | `Wave-U-Net (null)` | `mild / medium / extreme` | `+6.54% / +18.95% / +39.17%` | `[+5.38,+7.77] / [+17.09,+20.86] / [+37.16,+41.26]` | **Sì / Sì / Sì** |

@@ -278,7 +278,10 @@ def evaluate_gsr_model(
                 oracle_texts, mode=options.transcript_mode
             )
 
-        restored = predict_fn(batch, conditioning_texts, device).to(device)
+        sanitized_inputs = dict(inputs)
+        sanitized_inputs["text"] = list(conditioning_texts)
+        sanitized_batch = {"model_inputs": sanitized_inputs}
+        restored = predict_fn(sanitized_batch, conditioning_texts, device).to(device)
         if restored.shape != clean.shape:
             raise ValueError(f"Restored shape {tuple(restored.shape)} != clean {tuple(clean.shape)}")
 

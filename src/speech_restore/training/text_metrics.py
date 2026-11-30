@@ -70,13 +70,24 @@ def paired_bootstrap_error_reduction(
     samples: int = 5_000,
 ) -> dict[str, object]:
     """Bootstrap paired corpus WER/CER reduction: comparison minus correct."""
+    if samples <= 0:
+        raise ValueError("samples must be positive")
     if len(correct) != len(comparison) or not correct:
         raise ValueError("Paired ASR records must have equal non-zero length")
     correct_by_id = {str(record["id"]): record for record in correct}
     comparison_by_id = {str(record["id"]): record for record in comparison}
+    if len(correct_by_id) != len(correct) or len(comparison_by_id) != len(comparison):
+        raise ValueError("Duplicate IDs found in paired ASR records")
     if correct_by_id.keys() != comparison_by_id.keys():
         raise ValueError("Paired ASR record IDs do not match")
     identifiers = sorted(correct_by_id)
+    for key in identifiers:
+        if int(correct_by_id[key]["reference_words"]) != int(comparison_by_id[key]["reference_words"]):
+            raise ValueError(f"Mismatched reference_words for ID {key!r}")
+        if int(correct_by_id[key]["reference_characters"]) != int(
+            comparison_by_id[key]["reference_characters"]
+        ):
+            raise ValueError(f"Mismatched reference_characters for ID {key!r}")
     arrays = {}
     for prefix, records in (("correct", correct_by_id), ("comparison", comparison_by_id)):
         arrays[f"{prefix}_word_errors"] = np.asarray(
