@@ -6,7 +6,7 @@ The private Git repository is the source for code, configs, tests, documentation
 Kaggle notebooks. Kaggle is the source for clean audio shards, notebook outputs,
 checkpoints and GPU runs. Never commit audio, checkpoints, caches or training outputs.
 
-Read `COLLABORATION_HANDOFF.md` before starting work.
+Read `README.md`, `MODEL.md`, `RESEARCH_PIPELINE.md`, and `artifacts/PROVENANCE.md` before starting work.
 
 ## Branch workflow
 
@@ -60,6 +60,5 @@ Both Codex and Gemini may assist, but generated changes receive the same human r
 handwritten changes. Each assistant must inspect current files, preserve unrelated work,
 avoid inventing results and keep reusable logic outside notebooks.
 
-When transferring work between assistants, update `COLLABORATION_HANDOFF.md` with the
-decision, evidence and next step.
+When documenting major engineering or experimental updates, record decisions, evidence, and artifact provenance in `RESEARCH_PIPELINE.md` and `artifacts/PROVENANCE.md`.
 
