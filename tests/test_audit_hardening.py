@@ -1,4 +1,4 @@
-"""Regression tests for code-review audit findings (D01, D04, M03, M07, E01, E04)."""
+"""Regression tests for code-review audit findings (D01, D04, M03, M07, E01, E04, N01-N09)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,10 @@ from speech_restore.data.gsr_degradation import (
 from speech_restore.models.mini_flowse import MiniFlowSE, MiniFlowSEConfig
 from speech_restore.models.pretrained_restoration import bandlimited_resample_waveform
 from speech_restore.training.gsr_eval import GSREvaluationOptions, evaluate_gsr_model
-from speech_restore.training.text_metrics import paired_bootstrap_error_reduction
+from speech_restore.training.text_metrics import (
+    aggregate_error_rates,
+    paired_bootstrap_error_reduction,
+)
 
 
 def test_m03_fourier_resampler_nyquist_amplitude_unit() -> None:
@@ -209,3 +212,101 @@ def test_m07_mini_flowse_validates_solver_steps_and_monotonic_schedule() -> None
         model.sample_mel(wav, obs, valid, nfe_steps=2, cfg_scale=-0.5)
     with pytest.raises(ValueError, match="Non-monotonic"):
         MiniFlowSE._build_time_schedule(8, torch.device("cpu"), sway_coef=-5.0)
+
+
+def test_n06_n09_text_metrics_rejects_fractional_boolean_and_zero_counts() -> None:
+    """N06 + N09: both aggregate_error_rates and bootstrap reject fractional, bool, and zero denoms."""
+    frac_a = {
+        "id": "a",
+        "word_errors": 1.9,
+        "reference_words": 10.2,
+        "character_errors": 2,
+        "reference_characters": 20,
+    }
+    frac_b = {
+        "id": "a",
+        "word_errors": 2.9,
+        "reference_words": 10.8,
+        "character_errors": 3,
+        "reference_characters": 20,
+    }
+    with pytest.raises(ValueError, match="Fractional"):
+        paired_bootstrap_error_reduction([frac_a], [frac_b], seed=1, samples=10)
+    with pytest.raises(ValueError, match="Fractional"):
+        aggregate_error_rates([frac_a])
+
+    bool_rec = {
+        "id": "a",
+        "word_errors": True,
+        "reference_words": 5,
+        "character_errors": 1,
+        "reference_characters": 10,
+    }
+    with pytest.raises(TypeError, match="Boolean"):
+        aggregate_error_rates([bool_rec])
+    with pytest.raises(TypeError, match="Boolean"):
+        paired_bootstrap_error_reduction([bool_rec], [bool_rec], seed=1, samples=10)
+
+    zero_rec = {
+        "id": "a",
+        "word_errors": 0,
+        "reference_words": 0,
+        "character_errors": 0,
+        "reference_characters": 10,
+    }
+    with pytest.raises(ValueError, match="Non-positive"):
+        aggregate_error_rates([zero_rec])
+
+    # Insertions can produce WER > 1 and must remain valid for integer counts
+    ins_rec = {
+        "id": "a",
+        "word_errors": 7,
+        "reference_words": 3,
+        "character_errors": 15,
+        "reference_characters": 10,
+    }
+    agg = aggregate_error_rates([ins_rec])
+    assert agg["wer"] == pytest.approx(7 / 3)
+
+
+def test_n07_apply_time_masking_edge_inputs_and_zero_ratio() -> None:
+    """N07: ratio=0 keeps all samples observed; invalid shapes/ranges/empty audio raise ValueError."""
+    tiny = torch.ones(10, dtype=torch.float32)
+    out, obs, meta = apply_time_masking(tiny, 16_000, (0.0, 0.0), (40.0, 80.0), np.random.default_rng(0))
+    assert bool(obs.all().item())
+    assert torch.equal(out, tiny)
+    assert meta["realized_mask_ratio"] == 0.0
+    assert meta["num_blocks"] == 0
+    assert meta["block_spans_samples"] == []
+
+    # Full erasure ratio=1.0 masks every sample cleanly
+    out_full, obs_full, meta_full = apply_time_masking(
+        tiny, 16_000, (1.0, 1.0), (1.0, 5.0), np.random.default_rng(0)
+    )
+    assert not bool(obs_full.any().item())
+    assert float(out_full.abs().sum().item()) == 0.0
+    assert meta_full["realized_mask_ratio"] == 1.0
+
+    with pytest.raises(ValueError, match="empty"):
+        apply_time_masking(torch.empty(0), 16_000, (0.1, 0.2), (40.0, 80.0), np.random.default_rng(0))
+    with pytest.raises(ValueError, match="mono"):
+        apply_time_masking(torch.ones(2, 16), 16_000, (0.1, 0.2), (40.0, 80.0), np.random.default_rng(0))
+    with pytest.raises(ValueError, match="ratio_range"):
+        apply_time_masking(tiny, 16_000, (0.5, 0.2), (40.0, 80.0), np.random.default_rng(0))
+    with pytest.raises(ValueError, match="ratio_range"):
+        apply_time_masking(tiny, 16_000, (float("nan"), 0.2), (40.0, 80.0), np.random.default_rng(0))
+    with pytest.raises(ValueError, match="block_ms_range"):
+        apply_time_masking(tiny, 16_000, (0.1, 0.2), (80.0, 40.0), np.random.default_rng(0))
+
+
+def test_n08_apply_time_masking_exact_sample_spans_reconstruct_mask() -> None:
+    """N08: block_spans_samples reconstructs the realized boolean mask bit-for-bit."""
+    wav = torch.ones(16_000, dtype=torch.float32)
+    _, observed, meta = apply_time_masking(
+        wav, 16_000, (0.22, 0.32), (150.0, 300.0), np.random.default_rng(7)
+    )
+    rebuilt = torch.ones_like(observed)
+    for start_s, end_s in meta["block_spans_samples"]:
+        rebuilt[start_s:end_s] = False
+    assert torch.equal(rebuilt, observed)
+
