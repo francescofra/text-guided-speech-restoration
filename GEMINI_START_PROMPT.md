@@ -1,42 +1,21 @@
-# Prompt iniziale per Gemini
+# Onboarding Prompt for Collaborators / Coding Assistants
 
-Copiare il testo seguente in una nuova conversazione Gemini e allegare l'intera cartella
-del progetto oppure almeno i documenti e file citati.
-
----
-
-Sto collaborando a un progetto di deep learning chiamato ProjectDL. Leggi integralmente
-`COLLABORATION_HANDOFF.md`, `README.md`, `MODELLO.md`, `PIPELINE_RICERCA.md`, `HANDOFF.md`
-e `notebooks/README.md`, poi ispeziona il codice realmente presente prima di proporre
-modifiche.
-
-La direzione vincolante è un confronto controllato tra una baseline audio-only e lo
-stesso sistema condizionato dal testo per speech inpainting con packet loss temporale
-Gilbert–Elliott. La prima versione non include bandwidth reduction, codec neurali,
-quantizzazione o ablation con testo errato. Il repository contiene soltanto la pipeline attiva.
-
-Il dataset e gli shard risiedono su Kaggle; il computer locale è la fonte del codice.
-Non scaricare automaticamente dataset, checkpoint o modelli. Prima di usare GPU o rete,
-indica sorgente, destinazione, spazio, traffico, durata stimata e artefatti prodotti.
-
-Il protocollo dati è congelato. Il primo pilot audio-only della fase 05 ha mostrato che
-la baseline compressa 320× non generalizza in modo robusto oltre copy-input. La nuova
-Wave-U-Net 16× ha superato il gate 04b su 24 clip: riduzione missing-L1 dell'84,4%,
-SI-SDR da 11,16 a 28,39 dB e campioni osservati invariati. Il passo corrente è il pilot
-speaker-disjoint 05b preregistrato, con confronto paired e bootstrap. Il test non deve
-essere aperto.
-
-Prima di implementare:
-
-1. riassumi lo stato reale che hai verificato;
-2. segnala discrepanze fra documentazione e codice;
-3. verifica criticamente il protocollo del pilot, inclusi subset, budget, metriche e gate;
-4. elenca esattamente i file che creeresti o modificheresti;
-5. evita di duplicare logica importante dentro notebook;
-6. mantieni compatibilità con il confronto futuro audio+text.
-
-Quando produci lavoro da integrare, restituisci sempre un diff o file completi, test
-eseguiti, assunzioni, risultati e istruzioni Kaggle riproducibili. Non dichiarare superato
-un gate senza output verificabile.
+Copy the prompt below into a new session and attach the repository (or the referenced core documents).
 
 ---
+
+I am working on the **Text-Guided Speech Restoration & Inpainting** project (`text-guided-speech-restoration`). Please read `README.md`, `MODEL.md`, `DATASET.md`, `RESEARCH_PIPELINE.md`, `HANDOFF.md`, `artifacts/PROVENANCE.md`, and `notebooks/README.md` in full, then inspect the actual codebase before proposing any changes.
+
+The core research direction is a controlled causal evaluation of text-guided offline temporal speech inpainting at 16 kHz on strictly speaker-disjoint LibriTTS-R splits, comparing an audio-only Wave-U-Net baseline, Method A (`Mini-FlowSE 16 kHz` with frozen WavLM + HiFi-GAN 16 kHz + anti-collapse/CTC/CFG), and Method B (`F5-TTS Hybrid` pretrained reference).
+
+Audio shards and heavy checkpoints live on Kaggle; this Git repository is the source of truth for code, configs, tests, documentation, and the LaTeX report. Do not automatically download large datasets or checkpoints. Keep reusable logic under `src/speech_restore/`, configurations under `configs/`, and tests under `tests/` (notebooks are thin launchers).
+
+The held-out `test.clean` split (`kaggle_10_final_test_freeze.ipynb`) is **frozen** after the single final evaluation pass. Do not select hyperparameters on `test.clean` or retroactively overwrite Table 1 results without a newly declared holdout.
+
+Before making changes:
+1. Verify actual repository state (`pytest -q`, `ruff check src tests scripts`).
+2. Flag any discrepancy between documentation and code.
+3. List exact files to create or modify.
+4. Keep reusable logic in `src/` rather than duplicating code inside notebooks.
+
+Always report exact diffs, test outputs, assumptions, and provenance impact.

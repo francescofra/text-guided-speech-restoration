@@ -1,195 +1,80 @@
-# Pipeline Kaggle
+# Kaggle Experimental Pipeline
 
-> **Stato:** Tutte le fasi sperimentali (`01 → 10`) sono **completate**, incluso il **Final Held-Out `test.clean` Freeze (`kaggle_10`)**. I risultati completi e verificati sono raccolti in [`docs/REPORT_DATA_AND_METRICS.md`](../docs/REPORT_DATA_AND_METRICS.md).
+> **Status:** All experimental phases (`01 → 10`) are **completed**, including the **Final Held-Out `test.clean` Freeze (`kaggle_10`)**. Verified numerical results are consolidated in [`docs/REPORT_DATA_AND_METRICS.md`](../docs/REPORT_DATA_AND_METRICS.md).
 
 ---
 
-## Pipeline Finale (Fasi 07–10 — Completate)
+## Final Experimental Pipeline (Phases 07–10 — Completed)
 
-### 07 — Stress-Test Noisy GSR & Diagnostica Vocoder
-`kaggle_07_gsr_mini_flowse_ablation.ipynb` valuta `Mini-FlowSE` (`x1`-residual OT-CFM + `Vocos 24 kHz`) su 4.096 clip train × 20 epoche e 600 clip validation sotto degrado composito (rumore + riverbero + clipping + packet loss). Dimostra che `ablation_3` risolve il modality collapse anche su `extreme` (`WER 1.183` vs `null 1.458`), ma isola il collo di bottiglia percettivo di `Vocos 24 kHz` (`UTMOS` max `2.524` per 18/100 bande Mel morte 8–12 kHz), motivando il passaggio al vocoder nativo 16 kHz.
+### 07 — Preliminary Noisy GSR Stress-Test & Vocoder Diagnostics
+`kaggle_07_gsr_mini_flowse_ablation.ipynb` evaluates `MiniFlowSE` (`x1`-residual OT-CFM + `Vocos 24 kHz`) on 4,096 train clips × 20 epochs and 600 validation clips under composite degradation (noise + reverb + clipping + packet loss). It shows that `ablation_3` resolves modality collapse even on `extreme` (`WER 1.183` vs. `null 1.458`), while exposing the perceptual bottleneck of `Vocos 24 kHz` (`UTMOS` ceiling `2.524` due to 18/100 dead Mel bands at 8–12 kHz), motivating the switch to a native 16 kHz vocoder.
 
 ### 08 — Method A: Clean 16 kHz Inpainting (`Mini-FlowSE` + `HiFi-GAN 16 kHz` + Aux CTC + CFG)
-`kaggle_08_inpainting_16k_hifigan_ablation.ipynb` addestra da zero i 3 modelli di Method A su `8,192` clip × `12` epoche (`1h 42m` totali su T4, Peak VRAM `1.38–1.48 GiB`), verifica il vocoder `speechbrain/tts-hifigan-libritts-16kHz` post-fix 80 ms (`UTMOS 4.023, PESQ 3.030, STOI 0.895`) e valuta `ablation_0..3` su `400` clip validation × 3 regimi puliti (`mild`, `medium`, `extreme`), inclusi CFG scale sweep (`0.0..2.0`, selezionando `CFG = 1.5`) e Paired Bootstrap CI95. Dimostra il modality collapse in `ablation_2` e la sua risoluzione in `ablation_3` (`ctc: 2.381 → 0.062`).
+`kaggle_08_inpainting_16k_hifigan_ablation.ipynb` trains the 3 Method A backbones from scratch on `8,192` clips × `12` epochs (`1h 42m` total on T4, Peak VRAM `1.38–1.48 GiB`), validates `speechbrain/tts-hifigan-libritts-16kHz` after the 80 ms padding crop (`UTMOS 4.023, PESQ 3.030, STOI 0.895`), and evaluates `ablation_0..3` on `400` validation clips × 3 clean erasure regimes (`mild`, `medium`, `extreme`), including a CFG scale sweep (`0.0..2.0`, selecting `CFG = 1.5`) and paired Bootstrap 95% CIs. Demonstrates naive modality collapse in `ablation_2` and its causal resolution in `ablation_3` (`ctc: 2.381 → 0.062`).
 
-### 09 — Method B: Pretrained Upper Bound (`F5-TTS` 337M Pure & Hybrid)
-`kaggle_09_method_b_f5tts_inpainting_16k.ipynb` valuta in zero-shot `SWivid/F5-TTS` (`F5TTS_v1_Base`, `337M` frozen, `NFE=16`, `CFG=2.0`, `target_rms=0.1` sui soli campioni osservati) in versione `Pure` e `Hybrid` (fusione adattiva con `Wave-U-Net 05b` + composizione bit-exact `observed_max_error == 0.0`) sugli identici `400` clip validation di `kaggle_08` (`1h 34m` su T4, zero training). Seleziona `method_b_f5tts_hybrid` come vincitore di Method B per il freeze su `test`.
+### 09 — Method B: Pretrained Reference (`F5-TTS` 337M Pure & Hybrid)
+`kaggle_09_method_b_f5tts_inpainting_16k.ipynb` evaluates zero-shot `SWivid/F5-TTS` (`F5TTS_v1_Base`, `337M` frozen, `NFE=16`, `CFG=2.0`, observed-only `target_rms=0.1`) in both `Pure` and `Hybrid` modes (fixed heuristic duration/cosine blending with our trained `Wave-U-Net 05b` + bit-exact recomposition `observed_max_error == 0.0`) on the exact same `400` validation clips as `kaggle_08` (`1h 34m` on T4, zero training). Selects `method_b_f5tts_hybrid` for the held-out `test` freeze.
 
-### 10 — Final Held-Out `test.clean` Freeze (Chiusura Sperimentale)
-`kaggle_10_final_test_freeze.ipynb` apre **`test.clean` una sola volta** con tutti i modelli e iperparametri congelati (`1h 52m` su T4, zero errori, nessun ri-upload di `projectdl-code` necessario):
-1. Esegue audit programmatico speaker-disjoint (`train 44,472` / `val 1,765` / `test 1,801`; `0` speaker overlap).
-2. Usa `GuardedWhisperTranscriber(max_new_tokens=96, no_repeat_ngram_size=4)` identico per tutti i modelli.
-3. Valuta `Wave-U-Net 05b`, `Method A Audio-only`, `Method A Text Naive`, `Method A Full (CFG=1.5)` e `Method B F5-TTS Hybrid` su `400` clip `test.clean` × 3 regimi (`1,200` esempi/mode) su tutte le modalità (`oracle`, `noisy_asr`, `null`, `shuffled`).
-4. Esporta `final_test_master_table.csv`, Paired Bootstrap CI95 within-model (`18/18` significativi, $p < 0.05$) e cross-model, grafici PNG e `final_test_listening_samples.zip`.
+### 10 — Final Held-Out `test.clean` Freeze (Experimental Closure)
+`kaggle_10_final_test_freeze.ipynb` opens **`test.clean` exactly once** with all models and hyperparameters frozen (`1h 52m` on T4, zero errors):
+1. Programmatic speaker-disjoint audit (`train 44,472` / `val 1,765` / `test 1,801`; `0` speaker overlap).
+2. Unified `GuardedWhisperTranscriber(max_new_tokens=96, no_repeat_ngram_size=4)` across all systems.
+3. Evaluates `Wave-U-Net 05b`, `Method A Audio-only`, `Method A Text Naive`, `Method A Full (CFG=1.5)`, and `Method B F5-TTS Hybrid` on `400` `test.clean` clips × 3 regimes (`1,200` observations/mode) across `oracle`, `noisy_asr`, `null`, and `shuffled`.
+4. Exports `final_test_master_table.csv`, nominal paired Bootstrap 95% CIs within-model (`18/18` `oracle` vs. non-oracle intervals excluding zero) and cross-model, plots, and `final_test_listening_samples.zip`.
 
 ---
 
-## Fasi Preliminari & Baseline (01–06c — Storico)
+## Preliminary & Exploratory Phases (01–06c — Historical Archive)
 
-### 06a — Gate text-guided
+This directory contains only notebooks belonging to the active project history. Audio shards and checkpoints stay on Kaggle; reusable code lives in `src/speech_restore` (packaged via `artifacts/projectdl_training_code.zip`).
 
-`kaggle_06a_text_guided_overfit.ipynb` richiede il codice corrente, gli shard della
-fase 02 e il checkpoint validato `wave_unet_pilot_best.pt`. Crea una cache fonetica
-versionata con espeak, misura uso del testo e risorse e non istanzia mai il test.
-Internet deve essere abilitato durante il setup: se l'immagine Kaggle non contiene un
-phonemizer, il notebook installa esplicitamente il piccolo pacchetto `espeak-ng`.
+### 01 — Audit and Selection
+`notebook_01_audit_selection.ipynb` inspects the Kaggle LibriTTS-R mirror and creates deterministic speaker-disjoint manifests without copying or resampling audio (CPU, offline).
 
-## 06b — Pilot text-guided speaker-disjoint
+### 02 — Audio Materialization
+`notebook_02_materialize_audio.ipynb` verifies Phase 01 manifests, resamples selected clips to 16 kHz mono FLAC, and packages six deterministic TAR shards with SHA-256 checksums.
 
-`kaggle_06b_text_guided_pilot.ipynb` usa gli stessi 2.048/600 ID di 05b, inizializza
-il backbone da `wave_unet_pilot_best.pt` e seleziona il checkpoint sulla missing-L1.
-Soltanto dopo il training scarica Whisper Tiny English congelato alla revisione fissata
-e confronta audio-only, correct, null e shuffled con WER/CER paired su medium+severe.
-Il test non viene istanziato e il full training resta vietato se il gate fallisce.
+### 03 — Gilbert–Elliott-Only Degradation Audit
+`kaggle_03_gilbert_elliott_only.ipynb` verifies hashes, speaker-disjoint splits, deterministic assignments, loaders, masks, and padding; exports protocol diagnostics without training or materializing degraded audio.
 
-## 06a2 — Audit forced alignment oracle
+### 04 — Audio-Only Waveform Overfit Gate
+`kaggle_04_waveform_audio_only_overfit.ipynb` runs the 24-clip overfit gate (8 per severity) on the initial 320× compressed baseline (`missing-L1`: `0.087849 → 0.004636`, `-94.7%`, zero observed-sample error).
 
-`kaggle_06a2_oracle_alignment_audit.ipynb` usa un phoneme recognizer CTC congelato
-su 24 clip train per produrre intervalli fonetici oracle e misurare l'intersezione con
-i burst. Non addestra il restorer e non carica validation o test. Il gate verifica
-copertura del vocabolario, successo, confidenza e presenza di fonemi interamente persi.
+### 05 — Speaker-Disjoint Pilot (320× Compressed Baseline)
+`kaggle_05_waveform_audio_only_pilot.ipynb` compares three 3-epoch variants on 2,048 train / 600 val clips. Achieved only `+0.25%` missing-L1 gain with slight SI-SDR regression; gate failed.
 
-Questa directory contiene soltanto i notebook validi per il progetto corrente.
-Dataset, shard e checkpoint restano su Kaggle; il codice riutilizzabile appartiene a
-`src/speech_restore` e viene caricato tramite `artifacts/projectdl_training_code.zip`.
+### 04b — Low-Compression Wave-U-Net Overfit Gate
+`kaggle_04b_wave_unet_overfit.ipynb` validates the 16× temporal Wave-U-Net with skip connections and non-causal dilated bottleneck on the same 24 clips (`missing-L1`: `0.087849 → 0.013693`, `-84.4%`; `SI-SDR`: `11.16 → 28.39 dB`; observed max error `0.0`).
 
-## 01 — Audit e selezione
+### 05b — Speaker-Disjoint Wave-U-Net Pilot (Official Audio-Only Baseline)
+`kaggle_05b_wave_unet_pilot.ipynb` trains the preregistered Wave-U-Net on 2,048 train / 600 val clips (up to 12 epochs with early stopping). Passed all gates (`+12.25%` paired missing-L1 gain, 95% CI `[10.93%, 13.62%]`, non-regressed SI-SDR, bit-exact observed samples). Produced `wave_unet_pilot_best.pt`.
 
-`notebook_01_audit_selection.ipynb` controlla il mirror Kaggle di LibriTTS-R e crea
-manifest deterministici speaker-disjoint. Non copia né ricampiona audio. Richiede il
-dataset originale come input, CPU e Internet disabilitato.
+### 04c — Frozen-HuBERT Feasibility Gate
+`kaggle_04c_hubert_feasibility.ipynb` measures VRAM (`0.766 GiB`), throughput (`14.02 micro-step/s`), trainable params (`6.19M`), and 24-clip overfit (`-87.2%` missing-L1, `SI-SDR 30.96 dB`).
 
-## 02 — Materializzazione audio
+### 05c — Speaker-Disjoint Frozen-HuBERT Pilot
+`kaggle_05c_hubert_audio_only_pilot.ipynb` evaluates the frozen-HuBERT architecture on the same 2,048/600 splits as `05b`. Terminated via early stopping at epoch 7 with `-0.443%` paired missing-L1 and SI-SDR regression; not promoted.
 
-`notebook_02_materialize_audio.ipynb` verifica i manifest della fase 01, ricampiona
-solo le clip selezionate in FLAC mono 16 kHz e produce sei shard TAR deterministici con
-checksum. Richiede LibriTTS-R e l'output salvato della fase 01.
+### 04d — Zero-Shot Gate for Official Pretrained HuBERT–HiFi-GAN
+`kaggle_04d_official_hubert_zero_shot.ipynb` prepares a leak-free 24-clip validation gate for the official VCTK 500-unit HuBERT–HiFi-GAN checkpoint (~3.87 GB assets), feeding only degraded audio to the encoders.
 
-## 03 — Audit della degradazione GE-only
+### 06a — Text-Guided Wave-U-Net Overfit Gate
+`kaggle_06a_text_guided_overfit.ipynb` initializes from `wave_unet_pilot_best.pt`, builds a versioned `espeak` phoneme cache, and verifies gradient flow and text sensitivity on 24 clips.
 
-`kaggle_03_gilbert_elliott_only.ipynb` collega gli shard della fase 02 e l'archivio di
-codice corrente. Verifica hash, split speaker-disjoint, assegnazioni deterministiche,
-loader, maschere e padding; esporta protocollo, riepilogo, checksum e pochi esempi audio.
-Non esegue training e non materializza copie degradate del dataset.
+### 06b — Speaker-Disjoint Text-Guided Wave-U-Net Pilot
+`kaggle_06b_text_guided_pilot.ipynb` trains on the 2,048/600 splits of `05b` and evaluates `correct`/`null`/`shuffled` via frozen Whisper Tiny on medium+severe. Passed acoustic L1 (`-2.37%`) but failed linguistic WER/CER gates; recorded as a negative result.
 
-## 04 — Gate waveform audio-only
+### 06a2 — Oracle CTC Forced-Alignment Audit
+`kaggle_06a2_oracle_alignment_audit.ipynb` runs a frozen CTC phoneme recognizer on 24 train clips to measure alignment coverage, confidence (`0.807868`), and fully erased phonemes (`15/24` clips).
 
-`kaggle_04_waveform_audio_only_overfit.ipynb` esegue l'overfit gate su 24 esempi reali,
-otto per severità. Il modello riceve waveform degradata, maschera osservata e maschera
-di padding; predice solo le regioni mancanti e copia esattamente i campioni osservati.
+### 06a3 — Degraded-Input Alignment Audit
+`kaggle_06a3_degraded_alignment_audit.ipynb` compares degraded-audio forced alignment against `06a2` oracle spans on the same 24 train clips (midpoint error, span IoU, erased-phoneme recall).
 
-Il gate è stato superato: missing-L1 da 0,087849 (copy-input) a 0,004636, riduzione
-94,7%, con errore massimo nullo sui campioni osservati.
+### 06a4 — Temporally Aligned Local-Conditioning Gate
+`kaggle_06a4_temporally_aligned_overfit.ipynb` freezes `wave_unet_pilot_best.pt` and trains a compact local FiLM conditioning branch on `06a3` deployable spans with `correct`/`null`/`shuffled` checks.
 
-## 05 — Pilot waveform audio-only speaker-disjoint
+### 05d — Pretrained Audio-Only Benchmark (`UniPASE DeWavLM-Omni`)
+`kaggle_05d_unipase_pretrained_pilot.ipynb` benchmarks `Xiaobin-Rong/unipase` (`DeWavLM-Omni`) standalone and boundary-blended with `wave_unet_pilot_best.pt` on the 600 validation clips of `05b`.
 
-`kaggle_05_waveform_audio_only_pilot.ipynb` confronta tre varianti controllate su 2.048
-esempi train e 600 validation selezionati deterministicamente. Ogni variante usa tre
-epoche, lo stesso seed e lo stesso budget. Il notebook misura copy-input, metriche
-globali e per severità, supporta resume a livello di epoca e sceglie il vincitore sulla
-missing-L1 di validation. Il test non viene caricato.
-
-Le varianti sono: baseline della fase 04, peso missing-only ridotto e context block
-esteso. Il pilot è stato eseguito: la baseline ha migliorato la missing-L1 solo dello
-0,25%, con lieve regressione SI-SDR; le altre varianti non hanno battuto copy-input.
-Questo gate non è considerato superato.
-
-## 04b — Gate Wave-U-Net a bassa compressione
-
-`kaggle_04b_wave_unet_overfit.ipynb` verifica la nuova architettura prima di ripetere il
-pilot. La rete usa quattro riduzioni 2× (16× totale invece di 320×), skip connection e
-contesto dilatato non causale. Il gate resta una riduzione minima del 50% della
-missing-L1 sulle stesse 24 clip, con campioni osservati invariati.
-
-Il gate è stato superato: missing-L1 da 0,087849 a 0,013693, riduzione dell'84,4%;
-SI-SDR da 11,16 a 28,39 dB, errore massimo nullo sui campioni osservati e best step
-2900/3000.
-
-## 05b — Pilot Wave-U-Net speaker-disjoint
-
-`kaggle_05b_wave_unet_pilot.ipynb` addestra una sola configurazione preregistrata su
-2.048 esempi train e la valuta su 600 esempi validation con speaker mai visti. Prevede
-fino a 12 epoche (circa 3.072 aggiornamenti), scheduler, early stopping dopo almeno sei
-epoche, resume e selezione sulla missing-L1. Il test non viene istanziato.
-
-Il gate richiede almeno il 5% di miglioramento relativo su copy-input, limite inferiore
-del bootstrap paired al 95% maggiore di zero, regressione SI-SDR non superiore a 0,1 dB
-e campioni osservati invariati. Esporta anche risultati per esempio e per severità.
-
-## 04c — Fattibilità frozen-HuBERT
-
-`kaggle_04c_hubert_feasibility.ipynb` è un gate concorrente, non un pilot e non accede
-al test. Usa HuBERT Base congelato con masking latente esplicito, tre blocchi contestuali
-addestrabili e un decoder waveform 16 kHz compatto. Prima misura picco VRAM, throughput
-e durata proiettata; interrompe l'esecuzione se supera 14,5 GiB, scende sotto 0,35 step/s
-o proietta oltre dieci ore per 3.000 aggiornamenti. Soltanto dopo esegue l'overfit sulle
-stesse 24 clip dei gate precedenti e richiede almeno il 50% di riduzione missing-L1 con
-campioni osservati invariati. Il checkpoint esclude i 95 M parametri HuBERT congelati.
-
-Il gate è stato eseguito su Tesla T4: 0,766 GiB di picco VRAM, 14,02 micro-step/s e
-6.186.049 parametri addestrabili. L'overfit ha ridotto missing-L1 da 0,087870 a 0,011288
-(−87,2%), portato SI-SDR a 30,96 dB e mantenuto observed max error a zero. Il test non
-è stato caricato. Il risultato autorizza il pilot speaker-disjoint, non il full training.
-
-## 05c — Pilot frozen-HuBERT audio-only speaker-disjoint
-
-`kaggle_05c_hubert_audio_only_pilot.ipynb` usa gli stessi 2.048 ID train e 600 ID
-validation del pilot Wave-U-Net 05b. HuBERT Base è congelato; batch, epoche, scheduler,
-loss, bootstrap e gate restano allineati a 05b. I checkpoint contengono soltanto i pesi
-addestrabili e supportano resume a livello di epoca. Il superamento del 12,2456% ottenuto
-dalla Wave-U-Net viene riportato come confronto informativo, mentre il gate obbligatorio
-resta miglioramento almeno 5%, CI95 inferiore positivo, SI-SDR non regredito, campioni
-osservati invariati e test mai istanziato.
-
-Il pilot 05c è stato eseguito su Tesla T4 ed è terminato dopo sette epoche: best epoch
-3, 522,1 s, picco VRAM 1,724 GiB. Il miglioramento paired missing-L1 è −0,443%, CI95
-inferiore non positivo e SI-SDR regredito. Campioni osservati e chiusura del test sono
-stati rispettati, ma il gate è fallito. Non procedere al full training di questa
-configurazione.
-
-## 04d — Gate zero-shot del checkpoint HuBERT–HiFi-GAN ufficiale
-
-`kaggle_04d_official_hubert_zero_shot.ipynb` verifica il sistema preaddestrato
-pubblicato dagli autori, che è sostanzialmente diverso dalla configurazione 05c. Scarica
-circa 3,87 GB di asset ufficiali fissati per revisione e SHA-256, carica l'esatto HuBERT
-Large Fairseq, il codebook VCTK a 500 unità, il d-vector e il generatore HiFi-GAN.
-
-Il gate non esegue training e usa 24 esempi di validation, otto per severity. HuBERT e
-speaker encoder ricevono esclusivamente la waveform degradata; il clean viene usato
-solo per le metriche dopo l'inferenza. Il confronto con copy-input e con il checkpoint
-Wave-U-Net avviene sugli stessi esempi. Il test non viene istanziato. Il notebook è
-pronto ma non è ancora stato eseguito su Kaggle.
-
-## 06a3 — Audit allineamento da audio degradato
-
-`kaggle_06a3_degraded_alignment_audit.ipynb` confronta, sugli stessi 24 esempi train,
-l'allineamento ottenibile dall'input degradato con l'oracle ottenuto dall'audio pulito.
-È il gate di deployability necessario prima del pilot con conditioning fonetico temporale:
-non esegue training e non istanzia validation o test.
-
-## 06a4 — Gate text-use con allineamento temporale
-
-`kaggle_06a4_temporally_aligned_overfit.ipynb` riusa gli span deployable prodotti da
-06a3 e congela il checkpoint Wave-U-Net di 05b. Addestra soltanto il piccolo ramo di
-conditioning locale su 24 esempi train. Il gate richiede un vantaggio preregistrato del
-testo corretto sia su null sia su shuffled, oltre a gradienti, risorse e preservazione
-esatta dei campioni osservati. Non carica validation o test.
-
-## 05d — Benchmark pretrained audio-only (UniPASE DeWavLM-Omni) e ibrido
-
-`kaggle_05d_unipase_pretrained_pilot.ipynb` valuta il modello pretrained a 16 kHz
-`Xiaobin-Rong/unipase` (`DeWavLM-Omni` + `Adapter` + `Vocoder_DWO-L1`) sugli stessi 600
-esempi di validation del pilot 05b (`seed=20260829`, epoch 0), sia in versione
-`unipase_aligned` sia in versione ibrida boundary-aware `unipase_hybrid_wave_unet` con il
-checkpoint `wave_unet_pilot_best.pt`. Riporta metriche waveform (`missing_l1`, `SI-SDR`),
-metriche spettrali phase-invariant nelle regioni mancanti (`missing_spectral_l1`,
-`missing_envelope_l1`) e WER/CER con Whisper Tiny congelato. Il test non viene istanziato.
-
-## 06c — Benchmark pretrained text-guided (F5-TTS Flow-Matching) e ibrido
-
-`kaggle_06c_f5tts_pretrained_text_guided_pilot.ipynb` valuta `SWivid/F5-TTS`
-(`F5TTS_v1_Base` + `Vocos`) per infilling non-autoregressivo multi-burst guidato dal
-testo sugli stessi 600 esempi validation di 05b. Confronta `copy_input`, `wave_unet_05b`,
-`f5_tts_correct` e le tre condizioni controllate dell'ibrido (`f5_hybrid_correct`,
-`f5_hybrid_null`, `f5_hybrid_shuffled`) con bootstrap paired su metriche acustiche,
-spettrali missing-only e WER/CER Whisper Tiny. Il test resta chiuso.
+### 06c — Pretrained Text-Guided Pilot (`F5-TTS` Flow-Matching)
+`kaggle_06c_f5tts_pretrained_text_guided_pilot.ipynb` prototypes multi-burst text-guided infilling with `SWivid/F5-TTS` + `Wave-U-Net 05b` hybrid blending on the 600 validation clips of `05b` under `correct`/`null`/`shuffled`.
