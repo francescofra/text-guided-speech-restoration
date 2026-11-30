@@ -20,7 +20,7 @@ Progetto di ricerca sul **restauro e inpainting vocale multimodale guidato dal t
 - [x] **Method A Training + Ablazioni + CFG Sweep** (`notebooks/kaggle_08_inpainting_16k_hifigan_ablation.ipynb`, 8.192 clip × 12 epoche, 400 clip val): dimostrazione empirica del *modality collapse* (`ablation_2`) e risoluzione causale (`ablation_3`).
 - [x] **Method B Benchmark `Pure` vs `Hybrid`** (`notebooks/kaggle_09_method_b_f5tts_inpainting_16k.ipynb`, 400 clip val): selezione di `Hybrid` su validation.
 - [x] **Final Held-Out `test.clean` Freeze** (`notebooks/kaggle_10_final_test_freeze.ipynb`, aperto **una sola volta** su 400 clip × 3 regimi = 1.200 esempi/mode con valutatore unificato `GuardedWhisperTranscriber`).
-- [x] **Suite di test locali & CI:** `80` unit test verdi (`pytest`), lint pulito (`ruff`), workflow CI in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) e post-freeze audit hardening (`tests/test_audit_hardening.py`).
+- [x] **Suite di test locali & CI:** `83` unit test verdi (`pytest`), lint pulito (`ruff`), workflow CI in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) e post-freeze audit hardening (`tests/test_audit_hardening.py`).
 
 ---
 
@@ -69,7 +69,7 @@ scripts/                 Preparazione dati, diagnostica e packaging ZIP per Kagg
 notebooks/               Pipeline Kaggle completa (01–06c preliminari; 07–10 esperimenti finali)
 report/                  Sorgenti LaTeX (main.tex, references.bib, dlaiml2026.sty) e PDF compilato (main.pdf)
 docs/                    Dati consolidati per il report (REPORT_DATA_AND_METRICS.md) e design doc
-tests/                   80 unit test locali (inclusi test di regressione post-audit N01/N02/D01/D04/M03/M07/E01/E04)
+tests/                   83 unit test locali (inclusi test di regressione post-audit N01-N09/D01/D04/M03/M07/E01/E04)
 artifacts/               Archivio codice congelato (projectdl_training_code.zip) + PROVENANCE.md (frozen vs post-audit)
 ```
 

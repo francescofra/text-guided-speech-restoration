@@ -325,12 +325,37 @@ def apply_time_masking(
     rng: np.random.Generator,
 ) -> tuple[torch.Tensor, torch.Tensor, dict[str, object]]:
     """Zero out disjoint temporal bursts respecting both ratio budget and duration bounds."""
+    if audio.ndim != 1:
+        raise ValueError(f"Expected mono 1-D waveform, received shape {tuple(audio.shape)}")
     total_samples = audio.numel()
-    target_ratio = float(rng.uniform(ratio_range[0], ratio_range[1]))
-    target_masked = max(1, min(total_samples, round(total_samples * target_ratio)))
+    if total_samples == 0:
+        raise ValueError("Waveform cannot be empty")
+    if isinstance(sample_rate, bool) or sample_rate <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
+    r_lo, r_hi = float(ratio_range[0]), float(ratio_range[1])
+    b_lo, b_hi = float(block_ms_range[0]), float(block_ms_range[1])
+    if not (math.isfinite(r_lo) and math.isfinite(r_hi)) or not (0.0 <= r_lo <= r_hi <= 1.0):
+        raise ValueError(f"Invalid ratio_range {ratio_range!r}; expected finite bounds in [0, 1]")
+    if not (math.isfinite(b_lo) and math.isfinite(b_hi)) or not (0.0 < b_lo <= b_hi):
+        raise ValueError(f"Invalid block_ms_range {block_ms_range!r}; expected positive ordered bounds")
 
-    min_block = max(1, round(block_ms_range[0] * sample_rate / 1000.0))
-    max_block = max(min_block, round(block_ms_range[1] * sample_rate / 1000.0))
+    target_ratio = float(rng.uniform(r_lo, r_hi))
+    raw_target = round(total_samples * target_ratio)
+    if target_ratio == 0.0 or (r_lo == 0.0 and raw_target == 0):
+        observed = torch.ones(total_samples, dtype=torch.bool, device=audio.device)
+        return audio.clone(), observed, {
+            "target_mask_ratio": target_ratio,
+            "realized_mask_ratio": 0.0,
+            "num_blocks": 0,
+            "block_spans_samples": [],
+            "block_spans_ms": [],
+            "block_duration_clamped": False,
+        }
+
+    target_masked = max(1, min(total_samples, raw_target))
+
+    min_block = max(1, round(b_lo * sample_rate / 1000.0))
+    max_block = max(min_block, round(b_hi * sample_rate / 1000.0))
     max_block = min(max_block, max(min_block, total_samples))
 
     # Feasible number of disjoint bursts separated by at least 1 observed sample
@@ -370,7 +395,8 @@ def apply_time_masking(
         observed[cursor : cursor + blen] = False
         cursor += blen + 1 + gaps[burst_idx + 1]
 
-    # Extract true disjoint burst spans directly from the realized observed mask
+    # Extract exact half-open sample spans and rounded millisecond spans from realized mask
+    spans_samples: list[list[int]] = []
     spans_ms: list[list[float]] = []
     obs_list = observed.detach().cpu().tolist()
     in_gap = False
@@ -380,11 +406,13 @@ def apply_time_masking(
             gap_start = idx_s
             in_gap = True
         elif is_obs and in_gap:
+            spans_samples.append([gap_start, idx_s])
             spans_ms.append(
                 [round(gap_start * 1000.0 / sample_rate, 1), round(idx_s * 1000.0 / sample_rate, 1)]
             )
             in_gap = False
     if in_gap:
+        spans_samples.append([gap_start, total_samples])
         spans_ms.append(
             [
                 round(gap_start * 1000.0 / sample_rate, 1),
@@ -397,7 +425,8 @@ def apply_time_masking(
     return output, observed, {
         "target_mask_ratio": target_ratio,
         "realized_mask_ratio": realized_ratio,
-        "num_blocks": len(spans_ms),
+        "num_blocks": len(spans_samples),
+        "block_spans_samples": spans_samples,
         "block_spans_ms": spans_ms,
         "block_duration_clamped": block_duration_clamped,
     }

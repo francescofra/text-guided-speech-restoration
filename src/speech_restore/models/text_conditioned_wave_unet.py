@@ -125,7 +125,9 @@ class PhonemeConditionedWaveUNet(nn.Module):
             batch_first=True,
             norm_first=True,
         )
-        self.text_encoder = nn.TransformerEncoder(text_layer, num_layers=text_layers)
+        self.text_encoder = nn.TransformerEncoder(
+            text_layer, num_layers=text_layers, enable_nested_tensor=False
+        )
         self.acoustic_projection = nn.Conv1d(bottleneck_channels + 1, text_dimension, 1)
         self.semantic_downsample = nn.Conv1d(
             text_dimension,

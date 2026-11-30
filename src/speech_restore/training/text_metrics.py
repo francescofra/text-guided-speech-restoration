@@ -44,13 +44,76 @@ def error_counts(reference: str, hypothesis: str) -> dict[str, int]:
     }
 
 
+def _validate_count(
+    value: object,
+    *,
+    field: str,
+    positive: bool,
+    record_id: str | None = None,
+) -> int:
+    suffix = f" for ID {record_id!r}" if record_id is not None else ""
+    if isinstance(value, bool):
+        raise TypeError(f"Boolean value is not valid for {field}{suffix}")
+    if isinstance(value, (int, np.integer)):
+        count = int(value)
+    elif isinstance(value, (float, np.floating)):
+        fval = float(value)
+        if not np.isfinite(fval):
+            raise ValueError(f"Non-finite {field}{suffix}")
+        if not fval.is_integer():
+            raise ValueError(f"Fractional {field} ({value!r}) is not allowed{suffix}")
+        count = int(fval)
+    else:
+        raise TypeError(f"Non-numeric {field} ({value!r}){suffix}")
+    if positive and count <= 0:
+        raise ValueError(f"Non-positive {field}{suffix}")
+    if not positive and count < 0:
+        raise ValueError(f"Negative {field}{suffix}")
+    return count
+
+
+def _validate_asr_record(
+    record: dict[str, object],
+    *,
+    record_id: str | None = None,
+) -> tuple[int, int, int, int]:
+    word_errors = _validate_count(
+        record["word_errors"], field="word_errors", positive=False, record_id=record_id
+    )
+    reference_words = _validate_count(
+        record["reference_words"], field="reference_words", positive=True, record_id=record_id
+    )
+    character_errors = _validate_count(
+        record["character_errors"], field="character_errors", positive=False, record_id=record_id
+    )
+    reference_characters = _validate_count(
+        record["reference_characters"],
+        field="reference_characters",
+        positive=True,
+        record_id=record_id,
+    )
+    return word_errors, reference_words, character_errors, reference_characters
+
+
 def aggregate_error_rates(records: Sequence[dict[str, object]]) -> dict[str, float | int]:
     if not records:
         raise ValueError("Cannot aggregate empty ASR records")
-    word_errors = sum(int(record["word_errors"]) for record in records)
-    reference_words = sum(int(record["reference_words"]) for record in records)
-    character_errors = sum(int(record["character_errors"]) for record in records)
-    reference_characters = sum(int(record["reference_characters"]) for record in records)
+    seen_ids: set[str] = set()
+    word_errors = 0
+    reference_words = 0
+    character_errors = 0
+    reference_characters = 0
+    for record in records:
+        rec_id = str(record["id"]) if "id" in record and record["id"] is not None else None
+        if rec_id is not None:
+            if rec_id in seen_ids:
+                raise ValueError(f"Duplicate ID {rec_id!r} found in ASR records")
+            seen_ids.add(rec_id)
+        we, rw, ce, rc = _validate_asr_record(record, record_id=rec_id)
+        word_errors += we
+        reference_words += rw
+        character_errors += ce
+        reference_characters += rc
     return {
         "examples": len(records),
         "wer": word_errors / reference_words,
@@ -70,7 +133,7 @@ def paired_bootstrap_error_reduction(
     samples: int = 5_000,
 ) -> dict[str, object]:
     """Bootstrap paired corpus WER/CER reduction: comparison minus correct."""
-    if samples <= 0:
+    if isinstance(samples, bool) or not isinstance(samples, (int, np.integer)) or samples <= 0:
         raise ValueError("samples must be positive")
     if len(correct) != len(comparison) or not correct:
         raise ValueError("Paired ASR records must have equal non-zero length")
@@ -81,43 +144,33 @@ def paired_bootstrap_error_reduction(
     if correct_by_id.keys() != comparison_by_id.keys():
         raise ValueError("Paired ASR record IDs do not match")
     identifiers = sorted(correct_by_id)
+    correct_we: list[int] = []
+    correct_ce: list[int] = []
+    comparison_we: list[int] = []
+    comparison_ce: list[int] = []
+    word_totals_list: list[int] = []
+    character_totals_list: list[int] = []
     for key in identifiers:
-        c_rec = correct_by_id[key]
-        m_rec = comparison_by_id[key]
-        for field in (
-            "word_errors",
-            "character_errors",
-            "reference_words",
-            "reference_characters",
-        ):
-            c_val = float(c_rec[field])
-            m_val = float(m_rec[field])
-            if not (np.isfinite(c_val) and np.isfinite(m_val)):
-                raise ValueError(f"Non-finite {field} for ID {key!r}")
-            if field.startswith("reference_"):
-                if c_val <= 0 or m_val <= 0:
-                    raise ValueError(f"Non-positive {field} for ID {key!r}")
-            elif c_val < 0 or m_val < 0:
-                raise ValueError(f"Negative {field} for ID {key!r}")
-        if int(c_rec["reference_words"]) != int(m_rec["reference_words"]):
+        c_we, c_rw, c_ce, c_rc = _validate_asr_record(correct_by_id[key], record_id=key)
+        m_we, m_rw, m_ce, m_rc = _validate_asr_record(comparison_by_id[key], record_id=key)
+        if c_rw != m_rw:
             raise ValueError(f"Mismatched reference_words for ID {key!r}")
-        if int(c_rec["reference_characters"]) != int(m_rec["reference_characters"]):
+        if c_rc != m_rc:
             raise ValueError(f"Mismatched reference_characters for ID {key!r}")
-    arrays = {}
-    for prefix, records in (("correct", correct_by_id), ("comparison", comparison_by_id)):
-        arrays[f"{prefix}_word_errors"] = np.asarray(
-            [int(records[key]["word_errors"]) for key in identifiers], dtype=np.float64
-        )
-        arrays[f"{prefix}_character_errors"] = np.asarray(
-            [int(records[key]["character_errors"]) for key in identifiers], dtype=np.float64
-        )
-    word_totals = np.asarray(
-        [int(correct_by_id[key]["reference_words"]) for key in identifiers], dtype=np.float64
-    )
-    character_totals = np.asarray(
-        [int(correct_by_id[key]["reference_characters"]) for key in identifiers],
-        dtype=np.float64,
-    )
+        correct_we.append(c_we)
+        correct_ce.append(c_ce)
+        comparison_we.append(m_we)
+        comparison_ce.append(m_ce)
+        word_totals_list.append(c_rw)
+        character_totals_list.append(c_rc)
+    arrays = {
+        "correct_word_errors": np.asarray(correct_we, dtype=np.float64),
+        "correct_character_errors": np.asarray(correct_ce, dtype=np.float64),
+        "comparison_word_errors": np.asarray(comparison_we, dtype=np.float64),
+        "comparison_character_errors": np.asarray(comparison_ce, dtype=np.float64),
+    }
+    word_totals = np.asarray(word_totals_list, dtype=np.float64)
+    character_totals = np.asarray(character_totals_list, dtype=np.float64)
     rng = np.random.default_rng(seed)
     indices = rng.integers(0, len(identifiers), size=(samples, len(identifiers)))
 
