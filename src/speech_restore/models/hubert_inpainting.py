@@ -150,7 +150,9 @@ class HubertInpaintingNetwork(nn.Module):
             batch_first=True,
             norm_first=True,
         )
-        self.context = nn.TransformerEncoder(layer, num_layers=context_layers)
+        self.context = nn.TransformerEncoder(
+            layer, num_layers=context_layers, enable_nested_tensor=False
+        )
         self.vocoder = CompactHubertVocoder(
             feature_dim=hidden_dim, initial_channels=vocoder_channels
         )
