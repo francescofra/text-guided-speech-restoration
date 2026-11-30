@@ -1,18 +1,16 @@
 # Handoff operativo
 
-Aggiornato: 3 ottobre 2026.
+Aggiornato: 30 novembre 2026 — **Progetto sperimentale completato (Fasi 01–10 + Held-Out `test` Freeze).** Vedi la sezione finale *Chiusura Operativa* in fondo al file e [`docs/REPORT_DATA_AND_METRICS.md`](docs/REPORT_DATA_AND_METRICS.md) per tutti i risultati verificati.
 
 ## Obiettivo
 
-Confrontare, sullo stesso task di packet-loss concealment Gilbert–Elliott, un modello
-waveform audio-only e lo stesso sistema condizionato dalla trascrizione corretta.
+Confrontare, sullo stesso task di **text-guided speech inpainting** a 16 kHz speaker-disjoint (`LibriTTS-R`), la baseline audio-only (`Wave-U-Net 05b`), **Method A** (`Mini-FlowSE 16 kHz` addestrato da zero con anti-collapse + Aux CTC + CFG) e **Method B** (`F5-TTS Hybrid`, upper bound pretrained 337M + `Wave-U-Net 05b`).
 
 ## Fonte di verità
 
-- codice locale: `/Users/francescofratello/Projects/ProjectDL`;
-- repository privato: `https://github.com/francescofra/text-guided-speech-restoration`;
+- repository GitHub: `https://github.com/giuxeppe/text-guided-speech-restoration` (branch `feat/text-conditioned-gsr`);
 - dataset, shard, GPU, checkpoint e output pesanti: Kaggle;
-- il mirror ChatGPT non è una sorgente operativa.
+- dati verificati per il report finale: [`docs/REPORT_DATA_AND_METRICS.md`](docs/REPORT_DATA_AND_METRICS.md).
 
 ## Stato dati
 
@@ -281,4 +279,29 @@ introdotti:
   `F5-TTS` Flow-Matching + ibrido con controlli `correct`/`null`/`shuffled` su 600
   validation);
 - `docs/PRETRAINED_BENCHMARK_AND_HYBRID_DESIGN.md` e `scripts/package_code.py`.
-Il test set resta chiuso in tutti gli esperimenti.
+Il test set resta chiuso in tutti gli esperimenti fino alla Fase 09 inclusa.
+
+---
+
+## Chiusura Operativa — Fasi 07–10 & Final Held-Out `test` Freeze (Completato)
+
+**Aggiornato:** 30 novembre 2026 | **Repository:** `https://github.com/giuxeppe/text-guided-speech-restoration` (`feat/text-conditioned-gsr`)
+
+Tutte le fasi sperimentali sono **completate e chiuse**: non sono necessari ulteriori training o run Kaggle.
+
+### Sintesi avanzamento Fasi 07–10
+- **Fase 07 (`kaggle_07_gsr_mini_flowse_ablation.ipynb`):** stress-test Noisy GSR (`MiniFlowSE` + `Vocos 24 kHz`, 4.096 train / 600 val) + diagnostica vocoder (`Vocos 24 kHz UTMOS 2.524` vs `speechbrain/tts-hifigan-libritts-16kHz` post-fix 80 ms `UTMOS 4.023, PESQ 3.030, STOI 0.895`).
+- **Fase 08 (`kaggle_08_inpainting_16k_hifigan_ablation.ipynb`):** training completo **Method A** (`ablation_1..3`, 8.192 clip × 12 epoche, `1h 42m` su T4, Peak VRAM `1.38–1.48 GiB`) + eval 400 clip validation + CFG sweep (`cfg_scale = 1.5` congelato) + Bootstrap CI95. `ablation_2` prova il *modality collapse*; `ablation_3` lo risolve (`ctc: 2.381 → 0.062`).
+- **Fase 09 (`kaggle_09_method_b_f5tts_inpainting_16k.ipynb`):** eval zero-shot **Method B** (`F5TTS_v1_Base` 337M `Pure` vs `Hybrid` con `Wave-U-Net 05b`) sugli identici 400 clip validation (`1h 34m` su T4). Selezionato `method_b_f5tts_hybrid` per il freeze finale.
+- **Fase 10 (`kaggle_10_final_test_freeze.ipynb`):** **Final Held-Out `test.clean` Freeze** (`1h 52m` su T4, 400 clip × 3 regimi = 1.200 esempi/mode, `GuardedWhisperTranscriber(max_new_tokens=96, no_repeat_ngram_size=4)`):
+  - Audit speaker-disjoint certificato (`train 44,472` / `val 1,765` / `test 1,801`; `0` speaker overlap).
+  - `Method A Full (14M, oracle)`: `WER 0.1107 / 0.1640 / 0.3113`, `UTMOS 3.356 / 3.027 / 2.629`, `STOI 0.958 / 0.902 / 0.780`.
+  - `Method B Hybrid (337M, oracle)`: `WER 0.1053 / 0.1081 / 0.1053`, `UTMOS 3.544 / 3.331 / 3.127`, `STOI 0.968 / 0.932 / 0.854`.
+  - `Method B Hybrid (noisy_asr)`: `WER 0.1136 / 0.1955 / 0.4112`, `UTMOS 3.542 / 3.311 / 3.064`.
+  - **Paired Bootstrap CI95:** `18/18` confronti within-model significativi ($p < 0.05$); `Method A Full` batte significativamente `Wave-U-Net` e `Audio-only` su tutti e 3 i regimi e pareggia `Method B Hybrid` su `mild` (`Δ = +0.54%`, CI `[-0.26%, +1.36%]`).
+
+### Stato Finale Codice & Documentazione
+- **Test e lint locali:** `pytest -q` (`74 passed`), `ruff check src tests scripts` (clean).
+- **Archivio codice Kaggle:** `artifacts/projectdl_training_code.zip` (`SHA-256: b6c5471a...`, allineato all'ultima release).
+- **Fonte unica per il report finale:** [`docs/REPORT_DATA_AND_METRICS.md`](docs/REPORT_DATA_AND_METRICS.md) (tabelle complete, Bootstrap CI95, analisi d'ascolto, bibliografia e limiti).
+

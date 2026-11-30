@@ -1,6 +1,32 @@
 # Pipeline Kaggle
 
-## 06a — Gate text-guided
+> **Stato:** Tutte le fasi sperimentali (`01 → 10`) sono **completate**, incluso il **Final Held-Out `test.clean` Freeze (`kaggle_10`)**. I risultati completi e verificati sono raccolti in [`docs/REPORT_DATA_AND_METRICS.md`](../docs/REPORT_DATA_AND_METRICS.md).
+
+---
+
+## Pipeline Finale (Fasi 07–10 — Completate)
+
+### 07 — Stress-Test Noisy GSR & Diagnostica Vocoder
+`kaggle_07_gsr_mini_flowse_ablation.ipynb` valuta `Mini-FlowSE` (`x1`-residual OT-CFM + `Vocos 24 kHz`) su 4.096 clip train × 20 epoche e 600 clip validation sotto degrado composito (rumore + riverbero + clipping + packet loss). Dimostra che `ablation_3` risolve il modality collapse anche su `extreme` (`WER 1.183` vs `null 1.458`), ma isola il collo di bottiglia percettivo di `Vocos 24 kHz` (`UTMOS` max `2.524` per 18/100 bande Mel morte 8–12 kHz), motivando il passaggio al vocoder nativo 16 kHz.
+
+### 08 — Method A: Clean 16 kHz Inpainting (`Mini-FlowSE` + `HiFi-GAN 16 kHz` + Aux CTC + CFG)
+`kaggle_08_inpainting_16k_hifigan_ablation.ipynb` addestra da zero i 3 modelli di Method A su `8,192` clip × `12` epoche (`1h 42m` totali su T4, Peak VRAM `1.38–1.48 GiB`), verifica il vocoder `speechbrain/tts-hifigan-libritts-16kHz` post-fix 80 ms (`UTMOS 4.023, PESQ 3.030, STOI 0.895`) e valuta `ablation_0..3` su `400` clip validation × 3 regimi puliti (`mild`, `medium`, `extreme`), inclusi CFG scale sweep (`0.0..2.0`, selezionando `CFG = 1.5`) e Paired Bootstrap CI95. Dimostra il modality collapse in `ablation_2` e la sua risoluzione in `ablation_3` (`ctc: 2.381 → 0.062`).
+
+### 09 — Method B: Pretrained Upper Bound (`F5-TTS` 337M Pure & Hybrid)
+`kaggle_09_method_b_f5tts_inpainting_16k.ipynb` valuta in zero-shot `SWivid/F5-TTS` (`F5TTS_v1_Base`, `337M` frozen, `NFE=16`, `CFG=2.0`, `target_rms=0.1` sui soli campioni osservati) in versione `Pure` e `Hybrid` (fusione adattiva con `Wave-U-Net 05b` + composizione bit-exact `observed_max_error == 0.0`) sugli identici `400` clip validation di `kaggle_08` (`1h 34m` su T4, zero training). Seleziona `method_b_f5tts_hybrid` come vincitore di Method B per il freeze su `test`.
+
+### 10 — Final Held-Out `test.clean` Freeze (Chiusura Sperimentale)
+`kaggle_10_final_test_freeze.ipynb` apre **`test.clean` una sola volta** con tutti i modelli e iperparametri congelati (`1h 52m` su T4, zero errori, nessun ri-upload di `projectdl-code` necessario):
+1. Esegue audit programmatico speaker-disjoint (`train 44,472` / `val 1,765` / `test 1,801`; `0` speaker overlap).
+2. Usa `GuardedWhisperTranscriber(max_new_tokens=96, no_repeat_ngram_size=4)` identico per tutti i modelli.
+3. Valuta `Wave-U-Net 05b`, `Method A Audio-only`, `Method A Text Naive`, `Method A Full (CFG=1.5)` e `Method B F5-TTS Hybrid` su `400` clip `test.clean` × 3 regimi (`1,200` esempi/mode) su tutte le modalità (`oracle`, `noisy_asr`, `null`, `shuffled`).
+4. Esporta `final_test_master_table.csv`, Paired Bootstrap CI95 within-model (`18/18` significativi, $p < 0.05$) e cross-model, grafici PNG e `final_test_listening_samples.zip`.
+
+---
+
+## Fasi Preliminari & Baseline (01–06c — Storico)
+
+### 06a — Gate text-guided
 
 `kaggle_06a_text_guided_overfit.ipynb` richiede il codice corrente, gli shard della
 fase 02 e il checkpoint validato `wave_unet_pilot_best.pt`. Crea una cache fonetica
