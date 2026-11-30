@@ -51,21 +51,51 @@ def test_e04_paired_bootstrap_rejects_duplicates_and_mismatched_denominators() -
     with pytest.raises(ValueError, match="positive"):
         paired_bootstrap_error_reduction([rec], [rec], seed=1, samples=0)
 
+    # N01: zero/negative/non-finite counts and denominators must fail explicitly
+    rec_zero = dict(rec, reference_words=0, reference_characters=0, word_errors=0, character_errors=0)
+    with pytest.raises(ValueError, match="Non-positive"):
+        paired_bootstrap_error_reduction([rec_zero], [rec_zero], seed=1, samples=10)
+
+    rec_neg = dict(rec, word_errors=-1)
+    with pytest.raises(ValueError, match="Negative"):
+        paired_bootstrap_error_reduction([rec_neg], [rec], seed=1, samples=10)
+
+    rec_nan = dict(rec, word_errors=float("nan"))
+    with pytest.raises(ValueError, match="Non-finite"):
+        paired_bootstrap_error_reduction([rec_nan], [rec], seed=1, samples=10)
+
 
 def test_d04_apply_time_masking_respects_budget_and_records_disjoint_spans() -> None:
-    """D04: realized mask ratio must not overshoot target when min_block > target_masked."""
+    """D04 + N02: ratio budget and burst durations hold across all feasible 1-4s regime fixtures."""
     audio = torch.ones(16_000, dtype=torch.float32)
     _, observed, meta = apply_time_masking(
         audio, 16_000, (0.05, 0.05), (80.0, 80.0), np.random.default_rng(1)
     )
     assert meta["realized_mask_ratio"] <= 0.05 + 1e-6
     assert int((~observed).sum().item()) == 800
+    assert meta["block_duration_clamped"] is True
 
-    # Verify reported block spans are strictly sorted and non-overlapping
-    spans = meta["block_spans_ms"]
-    assert isinstance(spans, list)
-    for prev, cur in itertools.pairwise(spans):
-        assert prev[1] < cur[0]
+    regimes = [
+        ((0.05, 0.08), (40.0, 80.0)),
+        ((0.12, 0.16), (80.0, 160.0)),
+        ((0.22, 0.32), (150.0, 300.0)),
+    ]
+    for duration_s in (1, 2, 4):
+        wav = torch.ones(duration_s * 16_000, dtype=torch.float32)
+        for ratio_range, block_range in regimes:
+            for seed in range(50):
+                _, _, m = apply_time_masking(
+                    wav, 16_000, ratio_range, block_range, np.random.default_rng(seed)
+                )
+                assert ratio_range[0] - 1e-4 <= float(m["realized_mask_ratio"]) <= ratio_range[1] + 1e-4
+                assert m["block_duration_clamped"] is False
+                spans = m["block_spans_ms"]
+                assert isinstance(spans, list) and len(spans) >= 1
+                for start_ms, end_ms in spans:
+                    dur_ms = end_ms - start_ms
+                    assert block_range[0] - 0.11 <= dur_ms <= block_range[1] + 0.11
+                for prev, cur in itertools.pairwise(spans):
+                    assert prev[1] < cur[0]
 
 
 def test_d01_gsr_dataset_fails_fast_on_missing_shard_payload(tmp_path: Path) -> None:

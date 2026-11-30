@@ -69,8 +69,8 @@ scripts/                 Preparazione dati, diagnostica e packaging ZIP per Kagg
 notebooks/               Pipeline Kaggle completa (01–06c preliminari; 07–10 esperimenti finali)
 report/                  Sorgenti LaTeX (main.tex, references.bib, dlaiml2026.sty) e PDF compilato (main.pdf)
 docs/                    Dati consolidati per il report (REPORT_DATA_AND_METRICS.md) e design doc
-tests/                   80 unit test locali (inclusi test di regressione post-audit)
-artifacts/               Archivio codice (projectdl_training_code.zip) usato nei run Kaggle congelati
+tests/                   80 unit test locali (inclusi test di regressione post-audit N01/N02/D01/D04/M03/M07/E01/E04)
+artifacts/               Archivio codice congelato (projectdl_training_code.zip) + PROVENANCE.md (frozen vs post-audit)
 ```
 
 *(I file audio grezzi, gli shard TAR e i checkpoint pesanti risiedono su Kaggle e non sono tracciati su Git.)*

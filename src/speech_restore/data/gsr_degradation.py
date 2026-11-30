@@ -324,34 +324,51 @@ def apply_time_masking(
     block_ms_range: tuple[float, float],
     rng: np.random.Generator,
 ) -> tuple[torch.Tensor, torch.Tensor, dict[str, object]]:
-    """Zero out contiguous temporal blocks respecting the target missing-ratio budget."""
+    """Zero out disjoint temporal bursts respecting both ratio budget and duration bounds."""
     total_samples = audio.numel()
     target_ratio = float(rng.uniform(ratio_range[0], ratio_range[1]))
     target_masked = max(1, min(total_samples, round(total_samples * target_ratio)))
 
     min_block = max(1, round(block_ms_range[0] * sample_rate / 1000.0))
     max_block = max(min_block, round(block_ms_range[1] * sample_rate / 1000.0))
-    max_block = min(max_block, max(min_block, total_samples // 2))
-    effective_min_block = min(min_block, target_masked)
+    max_block = min(max_block, max(min_block, total_samples))
+
+    # Feasible number of disjoint bursts separated by at least 1 observed sample
+    k_min = math.ceil(target_masked / max_block)
+    k_max = min(target_masked // min_block, total_samples - target_masked + 1)
+
+    block_duration_clamped = False
+    if 1 <= k_min <= k_max:
+        num_bursts = int(rng.integers(k_min, k_max + 1))
+        cap = max_block - min_block
+        remaining_extra = target_masked - num_bursts * min_block
+        lengths = [min_block] * num_bursts
+        order = rng.permutation(num_bursts).tolist()
+        for pos_idx, slot in enumerate(order):
+            slots_left = num_bursts - pos_idx - 1
+            low = max(0, remaining_extra - slots_left * cap)
+            high = min(cap, remaining_extra)
+            add = int(rng.integers(low, high + 1)) if high > low else low
+            lengths[slot] += add
+            remaining_extra -= add
+    else:
+        # Infeasible duration constraint (e.g. target_masked < min_block): preserve ratio budget
+        lengths = [target_masked]
+        block_duration_clamped = True
+
+    num_bursts = len(lengths)
+    slack = total_samples - target_masked - (num_bursts - 1)
+    if slack > 0:
+        cuts = np.sort(rng.integers(0, slack + 1, size=num_bursts)).tolist()
+        gaps = [cuts[0]] + [cuts[i] - cuts[i - 1] for i in range(1, num_bursts)] + [slack - cuts[-1]]
+    else:
+        gaps = [0] * (num_bursts + 1)
 
     observed = torch.ones(total_samples, dtype=torch.bool, device=audio.device)
-    masked_count = 0
-    attempts = 0
-    while masked_count < target_masked and attempts < 32:
-        remaining = target_masked - masked_count
-        upper = min(max_block, remaining)
-        lower = min(effective_min_block, upper)
-        block_len = int(rng.integers(lower, upper + 1)) if upper > lower else upper
-        block_len = max(1, min(block_len, total_samples))
-        max_start = max(0, total_samples - block_len)
-        start = int(rng.integers(0, max_start + 1)) if max_start > 0 else 0
-        end = min(total_samples, start + block_len)
-        before = int((~observed).sum().item())
-        observed[start:end] = False
-        after = int((~observed).sum().item())
-        if after > before:
-            masked_count = after
-        attempts += 1
+    cursor = gaps[0]
+    for burst_idx, blen in enumerate(lengths):
+        observed[cursor : cursor + blen] = False
+        cursor += blen + 1 + gaps[burst_idx + 1]
 
     # Extract true disjoint burst spans directly from the realized observed mask
     spans_ms: list[list[float]] = []
@@ -363,10 +380,17 @@ def apply_time_masking(
             gap_start = idx_s
             in_gap = True
         elif is_obs and in_gap:
-            spans_ms.append([round(gap_start * 1000.0 / sample_rate, 1), round(idx_s * 1000.0 / sample_rate, 1)])
+            spans_ms.append(
+                [round(gap_start * 1000.0 / sample_rate, 1), round(idx_s * 1000.0 / sample_rate, 1)]
+            )
             in_gap = False
     if in_gap:
-        spans_ms.append([round(gap_start * 1000.0 / sample_rate, 1), round(total_samples * 1000.0 / sample_rate, 1)])
+        spans_ms.append(
+            [
+                round(gap_start * 1000.0 / sample_rate, 1),
+                round(total_samples * 1000.0 / sample_rate, 1),
+            ]
+        )
 
     output = torch.where(observed, audio, torch.zeros_like(audio))
     realized_ratio = float((~observed).float().mean().item())
@@ -375,6 +399,7 @@ def apply_time_masking(
         "realized_mask_ratio": realized_ratio,
         "num_blocks": len(spans_ms),
         "block_spans_ms": spans_ms,
+        "block_duration_clamped": block_duration_clamped,
     }
 
 

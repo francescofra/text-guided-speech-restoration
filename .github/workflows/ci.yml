@@ -21,15 +21,30 @@ jobs:
           python -m pip install -e ".[dev]"
       - name: Lint with ruff
         run: ruff check src tests scripts
-      - name: Compile check and JSON config validation
+      - name: Compile check, JSON configs, and notebook AST validation
         run: |
           python -m compileall -q src tests scripts
           python - <<'PY'
+          import ast
           import json
           from pathlib import Path
+
           for cfg in sorted(Path("configs").rglob("*.json")):
               json.loads(cfg.read_text(encoding="utf-8"))
-          print("All JSON configs parsed cleanly.")
+
+          checked_cells = 0
+          for nb_path in sorted(Path("notebooks").glob("*.ipynb")):
+              nb = json.loads(nb_path.read_text(encoding="utf-8"))
+              for idx, cell in enumerate(nb.get("cells", [])):
+                  if cell.get("cell_type") != "code":
+                      continue
+                  lines = [
+                      ln for ln in "".join(cell.get("source", [])).splitlines()
+                      if not ln.lstrip().startswith(("!", "%"))
+                  ]
+                  ast.parse("\n".join(lines), filename=f"{nb_path}:cell[{idx}]")
+                  checked_cells += 1
+          print(f"All JSON configs and {checked_cells} notebook code cells parsed cleanly.")
           PY
       - name: Run unit tests
         run: pytest -q
