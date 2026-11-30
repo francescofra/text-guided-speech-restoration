@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feat/text-conditioned-gsr]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.7,<3"
+          python -m pip install -e ".[dev]"
+      - name: Lint with ruff
+        run: ruff check src tests scripts
+      - name: Compile check and JSON config validation
+        run: |
+          python -m compileall -q src tests scripts
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for cfg in sorted(Path("configs").rglob("*.json")):
+              json.loads(cfg.read_text(encoding="utf-8"))
+          print("All JSON configs parsed cleanly.")
+          PY
+      - name: Run unit tests
+        run: pytest -q

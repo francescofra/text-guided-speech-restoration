@@ -1158,9 +1158,13 @@ class MiniFlowSE(nn.Module):
         device: torch.device,
         sway_coef: float = 0.0,
     ) -> torch.Tensor:
+        if nfe_steps <= 0:
+            raise ValueError(f"nfe_steps must be positive, got {nfe_steps}")
         u = torch.linspace(0.0, 1.0, nfe_steps + 1, device=device)
         if sway_coef != 0.0:
             u = u + sway_coef * (torch.cos(math.pi / 2.0 * u) - 1.0 + u)
+            if torch.any(u[1:] < u[:-1]):
+                raise ValueError(f"Non-monotonic time schedule produced for sway_coef={sway_coef}")
             u = u.clamp(0.0, 1.0)
             u[0] = 0.0
             u[-1] = 1.0
@@ -1181,7 +1185,19 @@ class MiniFlowSE(nn.Module):
         solver: str = "midpoint",
         seed: int | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Integrate the OT-CFM ODE to synthesize clean normalized Log-Mel."""
+        """Integrate the OT-CFM ODE to synthesize clean normalized Log-Mel.
+
+        Note on ``cfg_scale``: ``cfg_scale == 0.0`` disables dual-pass CFG and runs a
+        single conditional pass (for unconditional/null sampling, pass empty/null tokens);
+        ``cfg_scale > 0.0`` applies ``v_uncond + cfg_scale * (v_cond - v_uncond)``.
+        """
+        if nfe_steps <= 0:
+            raise ValueError(f"nfe_steps must be positive, got {nfe_steps}")
+        if solver not in ("midpoint", "euler"):
+            raise ValueError(f"Unsupported ODE solver {solver!r}; expected 'midpoint' or 'euler'")
+        if cfg_scale < 0.0:
+            raise ValueError(f"cfg_scale must be non-negative, got {cfg_scale}")
+
         mel_degraded, _, frame_observed, valid_frames = self._prepare_mel_and_masks(
             degraded_waveform, time_observed, valid_samples, clean_16k=None
         )

@@ -7,8 +7,8 @@ Progetto di ricerca sul **restauro e inpainting vocale multimodale guidato dal t
 ## Panoramica del Sistema (3 Famiglie a Confronto)
 
 1. **Baseline Audio-Only (`Wave-U-Net 05b`):** rete convoluzionale waveform a bassa compressione (16×, skip connection, contesto dilatato non causale) in [`waveform_restoration.py`](src/speech_restore/models/waveform_restoration.py).
-2. **Method A — `Mini-FlowSE 16 kHz` (Addestrato da zero, 14.0M parametri):** Flow Matching (`x1`-residual OT-CFM) nello spazio Log-Mel nativo a 16 kHz (`speechbrain/tts-hifigan-libritts-16kHz`, dopo diagnostica del collo di bottiglia `Vocos 24 kHz` e correzione dello shift di 80 ms) + `WavLM-base-plus` congelato + Cross-Attention fonetica + composizione bit-exact delle zone osservate (`observed_max_error == 0.0`) + **4 meccanismi anti-collapse** (masking leak-free sull'audio in ingresso a WavLM, peso 4× nei gap, **Auxiliary CTC Phoneme Alignment Loss** `2.381 → 0.062`, **Classifier-Free Guidance** `CFG = 1.5`) in [`mini_flowse.py`](src/speech_restore/models/mini_flowse.py).
-3. **Method B — `F5-TTS Hybrid` (Pretrained Upper Bound, 337M frozen + `Wave-U-Net 05b`):** adattamento zero-shot multi-burst di `SWivid/F5-TTS` (`F5TTS_v1_Base`) fuso adattivamente con la baseline `Wave-U-Net 05b` sui micro-gap/bordi e composizione bit-exact `in_gap_boundary_align_and_blend` in [`pretrained_restoration.py`](src/speech_restore/models/pretrained_restoration.py).
+2. **Method A — `Mini-FlowSE 16 kHz` (Backbone addestrato da zero, 14.0M parametri trainabili + WavLM/HiFi-GAN congelati):** Flow Matching (`x1`-residual OT-CFM) nello spazio Log-Mel nativo a 16 kHz (`speechbrain/tts-hifigan-libritts-16kHz`, dopo diagnostica del collo di bottiglia `Vocos 24 kHz` e correzione dello shift di 80 ms) + `WavLM-base-plus` congelato + Cross-Attention fonetica + composizione bit-exact delle zone osservate (`observed_max_error == 0.0`) + **4 meccanismi anti-collapse** (masking leak-free sull'audio in ingresso a WavLM, peso 4× nei gap, **Auxiliary CTC Phoneme Alignment Loss** `2.381 → 0.062`, **Classifier-Free Guidance** `CFG = 1.5`) in [`mini_flowse.py`](src/speech_restore/models/mini_flowse.py).
+3. **Method B — `F5-TTS Hybrid` (Riferimento pre-addestrato, 337M frozen + `Wave-U-Net 05b`):** adattamento multi-burst di `SWivid/F5-TTS` (`F5TTS_v1_Base`, componente zero-shot) fuso via finestra euristica durata/coseno con la baseline addestrata `Wave-U-Net 05b` sui micro-gap/bordi e composizione bit-exact `in_gap_boundary_align_and_blend` in [`pretrained_restoration.py`](src/speech_restore/models/pretrained_restoration.py).
 
 ---
 
@@ -20,7 +20,7 @@ Progetto di ricerca sul **restauro e inpainting vocale multimodale guidato dal t
 - [x] **Method A Training + Ablazioni + CFG Sweep** (`notebooks/kaggle_08_inpainting_16k_hifigan_ablation.ipynb`, 8.192 clip × 12 epoche, 400 clip val): dimostrazione empirica del *modality collapse* (`ablation_2`) e risoluzione causale (`ablation_3`).
 - [x] **Method B Benchmark `Pure` vs `Hybrid`** (`notebooks/kaggle_09_method_b_f5tts_inpainting_16k.ipynb`, 400 clip val): selezione di `Hybrid` su validation.
 - [x] **Final Held-Out `test.clean` Freeze** (`notebooks/kaggle_10_final_test_freeze.ipynb`, aperto **una sola volta** su 400 clip × 3 regimi = 1.200 esempi/mode con valutatore unificato `GuardedWhisperTranscriber`).
-- [x] **Suite di test locali:** `74` unit test verdi (`pytest`) e lint pulito (`ruff`).
+- [x] **Suite di test locali & CI:** `80` unit test verdi (`pytest`), lint pulito (`ruff`), workflow CI in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) e post-freeze audit hardening (`tests/test_audit_hardening.py`).
 
 ---
 
@@ -42,10 +42,10 @@ Valutazione finale con `GuardedWhisperTranscriber(max_new_tokens=96, no_repeat_n
 | `Method B — F5-TTS Hybrid` (337M) | `null` | `0.1308 / 3.454 / 2.574 / 0.962` | `0.2928 / 3.138 / 1.825 / 0.898` | `0.5662 / 2.823 / 1.322 / 0.769` |
 | `Method B — F5-TTS Hybrid` (337M) | `shuffled` | `0.1362 / 3.531 / 2.614 / 0.962` | `0.2944 / 3.270 / 1.839 / 0.897` | `0.5850 / 2.963 / 1.323 / 0.765` |
 
-### Risultati Statistici Chiave (Paired Bootstrap CI95, 5.000 resample)
-- **Ordinamento causale perfetto `oracle < noisy_asr < null < shuffled`** su tutti e 3 i regimi per entrambi i metodi multimodali, con **18/18 test within-model significativi ($p < 0.05$)**.
-- **`Method A Full (14M)` batte significativamente `Wave-U-Net` e `Method A Audio-only`** su tutti e 3 i regimi (`-22.2%` abs WER vs Audio-only su `extreme`, CI `[19.7%, 24.7%]`).
-- **Pareggio statistico su `mild` tra `Method A Full (14M, 5.5h)` e `Method B Hybrid (337M, ~100k h)`:** `ΔWER = +0.54%`, CI `[-0.26%, +1.36%]` (non significativo).
+### Risultati Statistici Chiave (Paired Percentile Bootstrap CI95 nominale, 5.000 resample clip-level)
+- **Ordinamento causale perfetto `oracle < noisy_asr < null < shuffled`** su tutti e 3 i regimi per entrambi i metodi multimodali, con **18/18 intervalli CI 95% nominali within-model che escludono lo zero** (senza correzione per molteplicità né clustering per speaker).
+- **`Method A Full (14M)` migliora `Wave-U-Net` e `Method A Audio-only`** su tutti e 3 i regimi con CI 95% che esclude lo zero (`-22.2%` abs WER vs Audio-only su `extreme`, CI `[19.7%, 24.7%]`).
+- **Regime `mild` (`Method A Full` 14M vs `Method B Hybrid` 337M):** la differenza di WER non è risolta dal CI 95% (`ΔWER = +0.54%`, CI `[-0.26%, +1.36%]`), mentre CER (`CI [0.02%, 0.99%]`), UTMOS/PESQ/STOI favoriscono Method B e `Method A Full` primeggia in LSD (`1.267` vs `1.392` dB).
 - **Vantaggio senza testo (`null`) di `Method A Audio-only (8.6M)`:** batte `Method B Hybrid (null)` su `WER` e `LSD` su tutti e 3 i regimi (`WER 0.1196/0.2408/0.5333` vs `0.1308/0.2928/0.5662`).
 
 Per tutte le tabelle complete (inclusi `CER`, `LSD`, `SI-SDR`, Bootstrap CI95, diagnostica vocoder, riferimenti bibliografici e limiti metodologici), consultare **[`docs/REPORT_DATA_AND_METRICS.md`](docs/REPORT_DATA_AND_METRICS.md)**.
@@ -55,6 +55,7 @@ Per tutte le tabelle complete (inclusi `CER`, `LSD`, `SI-SDR`, Bootstrap CI95, d
 ## Struttura del Repository
 
 ```text
+.github/workflows/       CI automatica (ruff, py_compile, JSON config check, pytest)
 configs/
   data/                  Protocollo Gilbert–Elliott baseline
   gsr/                   Configurazioni Phase 07 (stress-test Noisy GSR)
@@ -66,9 +67,10 @@ src/speech_restore/
   training/              Runner training/eval, gsr_eval (7 metriche + Bootstrap CI95), text_metrics
 scripts/                 Preparazione dati, diagnostica e packaging ZIP per Kaggle
 notebooks/               Pipeline Kaggle completa (01–06c preliminari; 07–10 esperimenti finali)
+report/                  Sorgenti LaTeX (main.tex, references.bib, dlaiml2026.sty) e PDF compilato (main.pdf)
 docs/                    Dati consolidati per il report (REPORT_DATA_AND_METRICS.md) e design doc
-tests/                   74 unit test locali (eseguibili senza dataset completo)
-artifacts/               Archivio codice (projectdl_training_code.zip) per esecuzione su Kaggle
+tests/                   80 unit test locali (inclusi test di regressione post-audit)
+artifacts/               Archivio codice (projectdl_training_code.zip) usato nei run Kaggle congelati
 ```
 
 *(I file audio grezzi, gli shard TAR e i checkpoint pesanti risiedono su Kaggle e non sono tracciati su Git.)*
@@ -79,7 +81,7 @@ artifacts/               Archivio codice (projectdl_training_code.zip) per esecu
 
 ### Verifica locale (CPU, < 10 secondi)
 ```bash
-python -m pip install -e '.[dev]'
+python -m pip install -e '.[dev,training]'
 python -m pytest -q
 ruff check src tests scripts
 ```
