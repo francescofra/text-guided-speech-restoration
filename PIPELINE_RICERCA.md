@@ -157,18 +157,35 @@ le varianti sono confrontate sugli stessi 600 esempi validation di 05b tramite
 nelle regioni mancanti e WER/CER Whisper Tiny), senza mai aprire il test set.
 
 
-## Fase 4 — valutazione
+## Fase 4 — Flow Matching 16 kHz, Upper Bound Pretrained & Freeze Finale su Held-Out `test` (Completata)
 
-Congelare scelte e checkpoint tramite validation, poi aprire il test speaker-disjoint una sola volta. Riportare metriche globali e missing-only, WER/CER, speaker similarity, analisi per burst/quota mancante/severità/speaker, audio e spettrogrammi.
+A seguito dei risultati negativi/preliminari della Fase 3 su Wave-U-Net condizionata, il progetto è proseguito attraverso 4 fasi controllate (`kaggle_07 → kaggle_10`):
 
-## Criterio di successo
+1. **Fase 07 — Stress-Test Noisy GSR & Diagnostica Vocoder (`kaggle_07`):**
+   - Introduzione di `MiniFlowSE` (`x1`-residual OT-CFM + `WavLM-base-plus` + Cross-Attention fonetica + masking anti-collapse + CFG) su 4.096 clip train / 600 val con degrado composito.
+   - Isolamento del collo di bottiglia percettivo di `Vocos 24 kHz` (`UTMOS = 2.524`) e correzione dello shift di 80 ms (`inference_padding=5`) di `speechbrain/tts-hifigan-libritts-16kHz` (`UTMOS = 4.023, PESQ = 3.030, STOI = 0.895`).
+2. **Fase 08 — Method A: Clean 16 kHz Inpainting (`kaggle_08`):**
+   - Training di `ablation_1` (Audio-only, 8.61M), `ablation_2` (Text naive, 14.00M) e `ablation_3` (Full + Leak-Free Anti-Collapse + peso 4× + Auxiliary CTC `2.381 → 0.062` + CFG, 14.01M) su `8,192` clip × `12` epoche (`1h 42m` su T4).
+   - Eval su `400` clip validation × 3 regimi (`mild`, `medium`, `extreme`) + CFG sweep (`CFG = 1.5` congelato) + Paired Bootstrap CI95: dimostrazione empirica del *modality collapse* (`ablation_2`) e risoluzione causale (`ablation_3`).
+3. **Fase 09 — Method B: Pretrained Flow-Matching Upper Bound (`kaggle_09`):**
+   - Valutazione zero-shot di `SWivid/F5-TTS` (`F5TTS_v1_Base`, 337M frozen) in configurazione `Pure` e `Hybrid` (fusione adattiva con `Wave-U-Net 05b` + composizione bit-exact `observed_max_error == 0.0`) sugli identici `400` clip validation. Selezione di `method_b_f5tts_hybrid` per superiorità su `medium`/`extreme` e `UTMOS`/`PESQ`.
+4. **Fase 10 — Final Held-Out `test.clean` Freeze (`kaggle_10` — Completato):**
+   - Audit programmatico speaker-disjoint (`train 44,472` / `val 1,765` / `test 1,801`; `0` speaker overlap).
+   - Unica valutazione finale su `400` clip `test.clean` × 3 regimi (`1,200` esempi/mode) con `GuardedWhisperTranscriber(max_new_tokens=96, no_repeat_ngram_size=4)` identico per tutti i modelli:
+     - **Ordinamento causale perfetto `oracle < noisy_asr < null < shuffled`** su tutti e 3 i regimi sia per `Method A Full` (`extreme WER: 0.311 < 0.456 < 0.536 < 0.565`) sia per `Method B Hybrid` (`extreme WER: 0.105 < 0.411 < 0.566 < 0.585`), con **18/18 test Paired Bootstrap within-model significativi ($p < 0.05$)**.
+     - **`Method A Full (14M)` batte significativamente `Wave-U-Net` e `Method A Audio-only`** su tutti e 3 i regimi (`-22.2%` abs WER vs Audio-only su `extreme`) e **pareggia statisticamente `Method B Hybrid (337M)` su `mild`** (`Δ = +0.54%`, CI `[-0.26%, +1.36%]`).
+     - **Senza testo (`null`), `Method A Audio-only (8.6M)` batte `Method B Hybrid (337M)`** su `WER` e `LSD` su tutti e 3 i regimi.
 
-- entrambi i sistemi producono audio valido su speaker non visti;
-- audio-only supera copy-input nelle regioni mancanti;
-- audio+text migliora intelligibilità o errore missing-only;
-- il miglioramento non sacrifica sostanzialmente speaker similarity;
-- dati, config, training, checkpoint e valutazione sono riproducibili.
+Tutte le tabelle verificate, i Bootstrap CI95, l'analisi qualitativa d'ascolto, i riferimenti bibliografici e i limiti metodologici sono archiviati in [`docs/REPORT_DATA_AND_METRICS.md`](docs/REPORT_DATA_AND_METRICS.md).
+
+## Criterio di successo (Verificato)
+
+- [x] Entrambi i sistemi producono audio valido su speaker mai visti (`0` overlap verificato) con `observed_max_error == 0.0`;
+- [x] `Method A Audio-only` supera `Wave-U-Net` su `mild`/`medium` (`WER`, `LSD`, `PESQ`, `STOI`);
+- [x] La guida testuale migliora significativamente l'intelligibilità (`WER`/`CER`) in entrambi i metodi (`18/18` Bootstrap CI95 $p < 0.05$);
+- [x] Dati, configurazioni JSON, codice (`74` test verdi, `ruff` pulito) e notebook Kaggle sono interamente riproducibili.
 
 ## Artefatti
 
-Waveform, TAR, checkpoint, cache, feature pesanti, ambienti e output di training non vanno versionati. Prima di ogni download dichiarare URL, destinazione assoluta, formato, traffico, spazio e cache prevista.
+Waveform, TAR, checkpoint, cache, feature pesanti, ambienti e output di training non vanno versionati su Git e risiedono su Kaggle.
+

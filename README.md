@@ -1,47 +1,101 @@
-# Text-guided speech restoration
+# Text-Guided Speech Restoration & Inpainting
 
-Ricerca controllata sullo **speech inpainting offline** in presenza di packet loss:
+Progetto di ricerca sul **restauro e inpainting vocale multimodale guidato dal testo** (*text-guided speech inpainting*) a **16 kHz** su **LibriTTS-R** (split rigorosamente speaker-disjoint), sviluppato per valutare in modo causale e riproducibile l'impatto della guida testuale nella ricostruzione di gap temporali (*packet loss / burst erasure*).
 
-1. audio-only: waveform degradata + maschera temporale → waveform restaurata;
-2. audio+text: gli stessi input + trascrizione corretta → waveform restaurata.
+---
 
-L'obiettivo è misurare se il testo migliora la ricostruzione delle regioni mancanti
-senza sacrificare identità vocale, prosodia o continuità. L'MVP usa solo packet loss
-temporale Gilbert–Elliott con pacchetti da 20 ms.
+## Panoramica del Sistema (3 Famiglie a Confronto)
 
-## Stato
+1. **Baseline Audio-Only (`Wave-U-Net 05b`):** rete convoluzionale waveform a bassa compressione (16×, skip connection, contesto dilatato non causale) in [`waveform_restoration.py`](src/speech_restore/models/waveform_restoration.py).
+2. **Method A — `Mini-FlowSE 16 kHz` (Addestrato da zero, 14.0M parametri):** Flow Matching (`x1`-residual OT-CFM) nello spazio Log-Mel nativo a 16 kHz (`speechbrain/tts-hifigan-libritts-16kHz`, dopo diagnostica del collo di bottiglia `Vocos 24 kHz` e correzione dello shift di 80 ms) + `WavLM-base-plus` congelato + Cross-Attention fonetica + composizione bit-exact delle zone osservate (`observed_max_error == 0.0`) + **4 meccanismi anti-collapse** (masking leak-free sull'audio in ingresso a WavLM, peso 4× nei gap, **Auxiliary CTC Phoneme Alignment Loss** `2.381 → 0.062`, **Classifier-Free Guidance** `CFG = 1.5`) in [`mini_flowse.py`](src/speech_restore/models/mini_flowse.py).
+3. **Method B — `F5-TTS Hybrid` (Pretrained Upper Bound, 337M frozen + `Wave-U-Net 05b`):** adattamento zero-shot multi-burst di `SWivid/F5-TTS` (`F5TTS_v1_Base`) fuso adattivamente con la baseline `Wave-U-Net 05b` sui micro-gap/bordi e composizione bit-exact `in_gap_boundary_align_and_blend` in [`pretrained_restoration.py`](src/speech_restore/models/pretrained_restoration.py).
 
-- dataset speaker-disjoint materializzato su Kaggle: 30 h train, 1,2 h validation,
-  1,2 h test;
-- protocollo GE-only verificato e congelato, senza esempi evaluation a perdita zero;
-- gate della Wave-U-Net 16× superato: missing-L1 ridotta dell'84,4% su 24 clip;
-- primo pilot speaker-disjoint concluso senza miglioramento robusto sul copy-input;
-- nuovo pilot speaker-disjoint Wave-U-Net 05b pronto con confronto paired e bootstrap;
-- test non utilizzato fino al freeze finale.
+---
 
-## Struttura
+## Stato del Progetto (Completato)
+
+- [x] **Dataset LibriTTS-R 16 kHz materializzato e auditato** (`44,472` train / `1,765` validation / `1,801` test; `0` speaker in comune tra i 3 split — **zero speaker leakage** verificato via codice).
+- [x] **Diagnostica Vocoder Upper Bound:** `Vocos 24 kHz` (`UTMOS 2.524`) → `HiFi-GAN 16 kHz` post-fix 80 ms (`UTMOS 4.023`, `PESQ 3.030`, `STOI 0.895`).
+- [x] **Stress-Test preliminare Noisy GSR** (`notebooks/kaggle_07_gsr_mini_flowse_ablation.ipynb`, 600 clip val).
+- [x] **Method A Training + Ablazioni + CFG Sweep** (`notebooks/kaggle_08_inpainting_16k_hifigan_ablation.ipynb`, 8.192 clip × 12 epoche, 400 clip val): dimostrazione empirica del *modality collapse* (`ablation_2`) e risoluzione causale (`ablation_3`).
+- [x] **Method B Benchmark `Pure` vs `Hybrid`** (`notebooks/kaggle_09_method_b_f5tts_inpainting_16k.ipynb`, 400 clip val): selezione di `Hybrid` su validation.
+- [x] **Final Held-Out `test.clean` Freeze** (`notebooks/kaggle_10_final_test_freeze.ipynb`, aperto **una sola volta** su 400 clip × 3 regimi = 1.200 esempi/mode con valutatore unificato `GuardedWhisperTranscriber`).
+- [x] **Suite di test locali:** `74` unit test verdi (`pytest`) e lint pulito (`ruff`).
+
+---
+
+## Risultati Finali su Held-Out `test.clean` (400 clip × 3 regimi, `seed=20260829`)
+
+Valutazione finale con `GuardedWhisperTranscriber(max_new_tokens=96, no_repeat_ngram_size=4)` applicato identicamente a tutti i modelli (regimi: `mild` 5–8% / 40–80 ms, `medium` 12–16% / 80–160 ms, `extreme` 22–32% / 150–300 ms):
+
+| Modello | Mode | Mild (WER ↓ / UTMOS ↑ / PESQ ↑ / STOI ↑) | Medium (WER ↓ / UTMOS ↑ / PESQ ↑ / STOI ↑) | Extreme (WER ↓ / UTMOS ↑ / PESQ ↑ / STOI ↑) |
+| :--- | :--- | :---: | :---: | :---: |
+| `Wave-U-Net 05b` (Baseline) | `null` | `0.1707 / 3.477 / 2.330 / 0.951` | `0.2976 / 3.217 / 1.768 / 0.867` | `0.4970 / 2.863 / 1.311 / 0.706` |
+| `Method A — Audio-only` (8.6M) | `null` | `0.1196 / 3.455 / 2.416 / 0.962` | `0.2408 / 3.111 / 1.791 / 0.901` | `0.5333 / 2.637 / 1.300 / 0.763` |
+| `Method A — Text Naive` (14.0M) | `oracle` | `0.1193 / 3.466 / 2.395 / 0.962` | `0.2466 / 3.097 / 1.775 / 0.901` | `0.5378 / 2.621 / 1.291 / 0.759` |
+| **`Method A — Full`** (`CFG=1.5`, 14.0M) | **`oracle`** | **`0.1107 / 3.356 / 2.337 / 0.958`** | **`0.1640 / 3.027 / 1.790 / 0.902`** | **`0.3113 / 2.629 / 1.315 / 0.780`** |
+| `Method A — Full` (14.0M) | `noisy_asr` | `0.1231 / 3.356 / 2.330 / 0.958` | `0.2105 / 3.015 / 1.764 / 0.897` | `0.4555 / 2.562 / 1.283 / 0.757` |
+| `Method A — Full` (14.0M) | `null` | `0.1254 / 3.370 / 2.345 / 0.959` | `0.2472 / 3.000 / 1.734 / 0.895` | `0.5356 / 2.522 / 1.279 / 0.756` |
+| `Method A — Full` (14.0M) | `shuffled` | `0.1295 / 3.315 / 2.269 / 0.956` | `0.2782 / 2.943 / 1.666 / 0.886` | `0.5652 / 2.489 / 1.253 / 0.739` |
+| **`Method B — F5-TTS Hybrid`** (337M) | **`oracle`** | **`0.1053 / 3.544 / 2.801 / 0.968`** | **`0.1081 / 3.331 / 2.155 / 0.932`** | **`0.1053 / 3.127 / 1.564 / 0.854`** |
+| `Method B — F5-TTS Hybrid` (337M) | `noisy_asr` | `0.1136 / 3.542 / 2.775 / 0.968` | `0.1955 / 3.311 / 2.068 / 0.921` | `0.4112 / 3.064 / 1.404 / 0.795` |
+| `Method B — F5-TTS Hybrid` (337M) | `null` | `0.1308 / 3.454 / 2.574 / 0.962` | `0.2928 / 3.138 / 1.825 / 0.898` | `0.5662 / 2.823 / 1.322 / 0.769` |
+| `Method B — F5-TTS Hybrid` (337M) | `shuffled` | `0.1362 / 3.531 / 2.614 / 0.962` | `0.2944 / 3.270 / 1.839 / 0.897` | `0.5850 / 2.963 / 1.323 / 0.765` |
+
+### Risultati Statistici Chiave (Paired Bootstrap CI95, 5.000 resample)
+- **Ordinamento causale perfetto `oracle < noisy_asr < null < shuffled`** su tutti e 3 i regimi per entrambi i metodi multimodali, con **18/18 test within-model significativi ($p < 0.05$)**.
+- **`Method A Full (14M)` batte significativamente `Wave-U-Net` e `Method A Audio-only`** su tutti e 3 i regimi (`-22.2%` abs WER vs Audio-only su `extreme`, CI `[19.7%, 24.7%]`).
+- **Pareggio statistico su `mild` tra `Method A Full (14M, 5.5h)` e `Method B Hybrid (337M, ~100k h)`:** `ΔWER = +0.54%`, CI `[-0.26%, +1.36%]` (non significativo).
+- **Vantaggio senza testo (`null`) di `Method A Audio-only (8.6M)`:** batte `Method B Hybrid (null)` su `WER` e `LSD` su tutti e 3 i regimi (`WER 0.1196/0.2408/0.5333` vs `0.1308/0.2928/0.5662`).
+
+Per tutte le tabelle complete (inclusi `CER`, `LSD`, `SI-SDR`, Bootstrap CI95, diagnostica vocoder, riferimenti bibliografici e limiti metodologici), consultare **[`docs/REPORT_DATA_AND_METRICS.md`](docs/REPORT_DATA_AND_METRICS.md)**.
+
+---
+
+## Struttura del Repository
 
 ```text
-configs/                 Protocollo dati e configurazioni attive
-src/speech_restore/      Dataset, degradazione, modello, loss e utility
-scripts/                 Diagnostica e preparazione dati
-notebooks/               Pipeline Kaggle e launcher sperimentali validi
-tests/                   Test locali senza dataset completo
-data/manifests/          Piccole fixture; manifest MVP reali esclusi da Git
-artifacts/               Archivio di codice da caricare su Kaggle
+configs/
+  data/                  Protocollo Gilbert–Elliott baseline
+  gsr/                   Configurazioni Phase 07 (stress-test Noisy GSR)
+  inpainting/            Configurazioni Phase 08–10 (Method A 16 kHz + grid pulito 3 regimi)
+src/speech_restore/
+  data/                  Manifest, shard TAR, degradazione GE/GSR e RAM cache int16
+  models/                Wave-U-Net, MiniFlowSE (16 kHz + HiFi-GAN + Aux CTC + CFG), F5TTSInpaintingWrapper
+  losses/                Loss waveform e spettrali
+  training/              Runner training/eval, gsr_eval (7 metriche + Bootstrap CI95), text_metrics
+scripts/                 Preparazione dati, diagnostica e packaging ZIP per Kaggle
+notebooks/               Pipeline Kaggle completa (01–06c preliminari; 07–10 esperimenti finali)
+docs/                    Dati consolidati per il report (REPORT_DATA_AND_METRICS.md) e design doc
+tests/                   74 unit test locali (eseguibili senza dataset completo)
+artifacts/               Archivio codice (projectdl_training_code.zip) per esecuzione su Kaggle
 ```
 
-Il repository non contiene dataset audio, shard TAR, checkpoint o output di training.
-Questi restano su Kaggle. Non scaricare o avviare training senza concordare sorgente,
-destinazione, costo e artefatti attesi.
+*(I file audio grezzi, gli shard TAR e i checkpoint pesanti risiedono su Kaggle e non sono tracciati su Git.)*
 
-## Sviluppo locale
+---
 
+## Riproducibilità
+
+### Verifica locale (CPU, < 10 secondi)
 ```bash
+python -m pip install -e '.[dev]'
 python -m pytest -q
 ruff check src tests scripts
 ```
 
-Per iniziare: `MODELLO.md` definisce il contratto, `PIPELINE_RICERCA.md` la sequenza
-scientifica e `HANDOFF.md` lo stato operativo. Per la collaborazione usare
-`COLLABORATION_HANDOFF.md`, `CONTRIBUTING.md` e `GEMINI_START_PROMPT.md`.
+### Pipeline sperimentale su Kaggle (GPU T4)
+1. **Method A (training + eval validation):** [`notebooks/kaggle_08_inpainting_16k_hifigan_ablation.ipynb`](notebooks/kaggle_08_inpainting_16k_hifigan_ablation.ipynb)
+2. **Method B (F5-TTS Pure & Hybrid su validation):** [`notebooks/kaggle_09_method_b_f5tts_inpainting_16k.ipynb`](notebooks/kaggle_09_method_b_f5tts_inpainting_16k.ipynb)
+3. **Final Held-Out `test.clean` Freeze:** [`notebooks/kaggle_10_final_test_freeze.ipynb`](notebooks/kaggle_10_final_test_freeze.ipynb)
+4. *(Preliminare)* **Stress-test Noisy GSR:** [`notebooks/kaggle_07_gsr_mini_flowse_ablation.ipynb`](notebooks/kaggle_07_gsr_mini_flowse_ablation.ipynb)
+
+---
+
+## Documentazione Principale
+
+- **[`docs/REPORT_DATA_AND_METRICS.md`](docs/REPORT_DATA_AND_METRICS.md)** — Fonte unica di tutti i dati, tabelle, Bootstrap CI95, metriche, bibliografia e limiti per il report finale.
+- **[`MODELLO.md`](MODELLO.md)** — Contratto del batch, architetture finali (Baseline, Method A, Method B) e suite di valutazione.
+- **[`DATASET.md`](DATASET.md)** — Audit dello split speaker-disjoint LibriTTS-R 16 kHz e regimi di degradazione.
+- **[`notebooks/README.md`](notebooks/README.md)** — Guida completa ai notebook Kaggle (`07–10` finali + `01–06c` preliminari).
+- **[`PIPELINE_RICERCA.md`](PIPELINE_RICERCA.md)** e **[`HANDOFF.md`](HANDOFF.md)** — Cronologia scientifica completa e stato operativo finale.
