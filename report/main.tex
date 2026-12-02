@@ -3,13 +3,52 @@
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{amsmath}
-\usepackage{hyperref}
 \usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usepackage{hyperref}
 
 \usepackage[accepted]{dlaiml2026}
 
-% Fix for the XeTeX/Tectonic engine only: under pdflatex (e.g., Overleaf)
-% this block is inactive and the template behaves exactly as designed.
+% Colorblind-friendly academic palette
+\definecolor{cBlue}{RGB}{27,94,168}
+\definecolor{cTeal}{RGB}{15,138,112}
+\definecolor{cOrange}{RGB}{217,119,6}
+\definecolor{cRed}{RGB}{192,57,43}
+\definecolor{cPurple}{RGB}{118,68,138}
+\definecolor{cSlate}{RGB}{90,101,115}
+\definecolor{codeBg}{RGB}{248,249,251}
+\definecolor{codeRule}{RGB}{218,223,230}
+\definecolor{codeKw}{RGB}{27,94,168}
+\definecolor{codeCm}{RGB}{100,116,139}
+\definecolor{codeStr}{RGB}{15,138,112}
+
+\lstdefinestyle{dlaiPython}{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{codeBg},
+  frame=single,
+  rulecolor=\color{codeRule},
+  framerule=0.4pt,
+  xleftmargin=3pt,
+  xrightmargin=3pt,
+  aboveskip=4pt,
+  belowskip=4pt,
+  keywordstyle=\bfseries\color{codeKw},
+  commentstyle=\itshape\color{codeCm},
+  stringstyle=\color{codeStr},
+  showstringspaces=false,
+  breaklines=true,
+  breakatwhitespace=true,
+  columns=fullflexible,
+  keepspaces=true,
+  captionpos=t
+}
+
+% Fix for XeTeX/Tectonic only; inactive under pdflatex (e.g., Overleaf).
 \usepackage{iftex}
 \ifPDFTeX\else
   \usepackage{fontspec}
@@ -17,13 +56,13 @@
 \fi
 
 %%% STUDENTS: FILL IN WITH YOUR OWN INFORMATION (NAMES, EMAILS, DATE)
-\dlaititlerunning{Text-Guided Speech Restoration}
+\dlaititlerunning{Text-Guided Speech Restoration: Causal Analysis of Linguistic Guidance in Speech Inpainting}
 
 \hypersetup{
   pdftitle={Text-Guided Speech Restoration: A Causal Analysis of Linguistic Guidance in Temporal Speech Inpainting},
   pdfauthor={Student One, Student Two},
   pdfsubject={Deep Learning and Applied AI -- Final Project},
-  pdfkeywords={speech inpainting, flow matching, text-guided restoration, packet loss concealment}
+  pdfkeywords={speech inpainting, flow matching, text-guided restoration, packet loss concealment, modality collapse}
 }
 
 \begin{document}
@@ -44,116 +83,759 @@
 \dlaicorrespondingauthor{Student One}{student.one@uniroma1.it}
 \dlaicorrespondingauthor{Student Two}{student.two@uniroma1.it}
 
-\vskip 0.3in
+\vskip 0.22in
 ]
 
 \printAffiliationsAndNotice{}
 
 \begin{abstract}
-%
-Packet loss on voice channels produces temporal gaps that erase entire syllables or words. This project causally evaluates whether a textual transcript improves offline reconstruction of missing speech beyond acoustic context alone, while preserving observed segments bit-exactly. On LibriTTS-R at 16~kHz, with strictly speaker-disjoint splits and controlled degradation across three severity regimes, we compare an audio-only Wave-U-Net baseline, a compact Flow Matching backbone trained from scratch (Mini-FlowSE, 14M trainable parameters, 5.5\,h of speech, paired with frozen WavLM and HiFi-GAN) with an auxiliary phonetic CTC loss and Classifier-Free Guidance, and a large pretrained reference (F5-TTS, 337M) hybridized with the baseline. Evaluation under four text-conditioning modes (\texttt{oracle}, \texttt{noisy\_asr}, \texttt{null}, \texttt{shuffled}) yields the expected point ordering across all regimes, with 18/18 nominal 95\% percentile bootstrap intervals for \texttt{oracle} vs.\ non-oracle modes excluding zero and extreme WER gains up to $22.4$ percentage points for Mini-FlowSE and $46.1$ for the pretrained hybrid.
-%
+When packet drops erase contiguous speech bursts spanning tens to hundreds of milliseconds, audio-only concealment hits a hard semantic ceiling: acoustic continuity can bridge a brief glitch, but cannot recover an erased syllable or word. This project causally evaluates whether an auxiliary textual transcript improves offline 16~kHz speech inpainting while preserving observed samples bit-exactly. On strictly speaker-disjoint LibriTTS-R splits across three clean erasure regimes, we compare a waveform baseline (\textbf{Wave-U-Net 05b}), a compact Flow Matching model trained from scratch (\textbf{Mini-FlowSE}, 14M trainable parameters, 5.5\,h of speech, native 16~kHz HiFi-GAN) with a four-part anti-collapse recipe, and a pretrained reference (\textbf{F5-TTS Hybrid}, 337M) blended with Wave-U-Net. Controlled conditioning (\texttt{oracle}, \texttt{noisy\_asr}, \texttt{null}, \texttt{shuffled}) confirms strict causal ordering in every regime, with 18/18 nominal 95\% bootstrap intervals excluding zero and extreme WER gains up to $+22.4$\,pp (Mini-FlowSE) and $+46.1$\,pp (Hybrid).
 \end{abstract}
 
-% Main table: placed here so the table* float lands cleanly at the top of page 2.
-\begin{table*}[t]
-\caption{Final results on the frozen \texttt{test.clean} set (400 LibriTTS-R clips $\times$ 3 regimes = 1,200 observations/mode, fixed seed \texttt{20260829}). WER and LSD (dB): lower is better; UTMOS, PESQ, and STOI: higher is better. The guarded Whisper transcriber is identical for all systems. Bold: best per column. Method~B is a large pretrained reference (337M, $\sim$100k\,h) hybridized with Wave-U-Net, not a data-matched comparison against Method~A (14M backbone, 5.5\,h).}
-\label{tab:master}
-\begin{center}
-\scriptsize
-\setlength{\tabcolsep}{2.3pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} ll ccccc ccccc ccccc}
-\toprule
-& & \multicolumn{5}{c}{Mild (5--8\%, 40--80\,ms)} & \multicolumn{5}{c}{Medium (12--16\%, 80--160\,ms)} & \multicolumn{5}{c}{Extreme (22--32\%, 150--300\,ms)} \\
-\cmidrule(lr){3-7} \cmidrule(lr){8-12} \cmidrule(lr){13-17}
-Model & Mode & WER$\downarrow$ & UTMOS$\uparrow$ & LSD$\downarrow$ & PESQ$\uparrow$ & STOI$\uparrow$ & WER$\downarrow$ & UTMOS$\uparrow$ & LSD$\downarrow$ & PESQ$\uparrow$ & STOI$\uparrow$ & WER$\downarrow$ & UTMOS$\uparrow$ & LSD$\downarrow$ & PESQ$\uparrow$ & STOI$\uparrow$ \\
-\midrule
-Wave-U-Net 05b & null & 0.1707 & 3.477 & 1.738 & 2.330 & 0.951 & 0.2976 & 3.217 & 3.788 & 1.768 & 0.867 & 0.4970 & 2.863 & 8.117 & 1.311 & 0.706 \\
-A Audio-only (8.6M) & null & 0.1196 & 3.455 & 1.269 & 2.416 & 0.962 & 0.2408 & 3.111 & 2.792 & 1.791 & 0.901 & 0.5333 & 2.637 & 5.974 & 1.300 & 0.763 \\
-\midrule
-A Text-naive (14M) & oracle & 0.1193 & 3.466 & 1.279 & 2.395 & 0.962 & 0.2466 & 3.097 & 2.815 & 1.775 & 0.901 & 0.5378 & 2.621 & 6.054 & 1.291 & 0.759 \\
-A Text-naive (14M) & null & 0.1167 & 3.462 & 1.278 & 2.392 & 0.962 & 0.2437 & 3.104 & 2.816 & 1.775 & 0.900 & 0.5292 & 2.635 & 6.075 & 1.287 & 0.758 \\
-A Text-naive (14M) & shuffled & 0.1196 & 3.462 & 1.279 & 2.393 & 0.962 & 0.2466 & 3.098 & 2.824 & 1.772 & 0.900 & 0.5368 & 2.631 & 6.069 & 1.291 & 0.758 \\
-\midrule
-A Full (14M) & oracle & 0.1107 & 3.356 & \textbf{1.267} & 2.337 & 0.958 & 0.1640 & 3.027 & \textbf{2.670} & 1.790 & 0.902 & 0.3113 & 2.629 & 5.560 & 1.315 & 0.780 \\
-A Full (14M) & noisy\_asr & 0.1231 & 3.356 & 1.274 & 2.330 & 0.958 & 0.2105 & 3.015 & 2.782 & 1.764 & 0.897 & 0.4555 & 2.562 & 6.071 & 1.283 & 0.757 \\
-A Full (14M) & null & 0.1254 & 3.370 & 1.298 & 2.345 & 0.959 & 0.2472 & 3.000 & 2.871 & 1.734 & 0.895 & 0.5356 & 2.522 & 6.108 & 1.279 & 0.756 \\
-A Full (14M) & shuffled & 0.1295 & 3.315 & 1.326 & 2.269 & 0.956 & 0.2782 & 2.943 & 3.046 & 1.666 & 0.886 & 0.5652 & 2.489 & 6.447 & 1.253 & 0.739 \\
-\midrule
-B Hybrid (337M) & oracle & \textbf{0.1053} & \textbf{3.544} & 1.392 & \textbf{2.801} & \textbf{0.968} & \textbf{0.1081} & \textbf{3.331} & 2.676 & \textbf{2.155} & \textbf{0.932} & \textbf{0.1053} & \textbf{3.127} & \textbf{4.976} & \textbf{1.564} & \textbf{0.854} \\
-B Hybrid (337M) & noisy\_asr & 0.1136 & 3.542 & 1.397 & 2.775 & 0.968 & 0.1955 & 3.311 & 2.847 & 2.068 & 0.921 & 0.4112 & 3.064 & 5.948 & 1.404 & 0.795 \\
-B Hybrid (337M) & null & 0.1308 & 3.454 & 1.529 & 2.574 & 0.962 & 0.2928 & 3.138 & 3.262 & 1.825 & 0.898 & 0.5662 & 2.823 & 6.354 & 1.322 & 0.769 \\
-B Hybrid (337M) & shuffled & 0.1362 & 3.531 & 1.509 & 2.614 & 0.962 & 0.2944 & 3.270 & 3.232 & 1.839 & 0.897 & 0.5850 & 2.963 & 6.396 & 1.323 & 0.765 \\
-\bottomrule
-\end{tabular*}
-\end{center}
-\vskip -0.1in
-\end{table*}
-
-% ------------------------------------------------------------------------------
+% ==============================================================================
 \section{Introduction}
 
-Packet drops on voice channels create temporal gaps spanning tens to hundreds of milliseconds. When an erased burst removes a syllable or a full word, acoustic context alone cannot recover the missing linguistic content. Offline text-guided \emph{speech inpainting} leverages an auxiliary transcript -- available from an audiobook/dubbing script (\texttt{oracle}) or an ASR pass on the degraded signal (\texttt{noisy\_asr}). Our research question is: \emph{does textual guidance reconstruct missing speech better than acoustic context alone while preserving observed audio bit-exactly?}
+Burst packet drops on voice channels remove contiguous speech segments spanning tens to hundreds of milliseconds. While waveform packet-loss concealment (PLC) can extrapolate pitch across a 20--40\,ms glitch, longer erasures delete entire syllables or words, leaving even an ideal audio-only generator unable to infer the missing linguistic content.
 
-To isolate the linguistic effect, we fix dataset, splits, degradation, budget, and evaluator, varying only text conditioning across four modes: \texttt{oracle}, \texttt{noisy\_asr}, \texttt{null} (empty text), and \texttt{shuffled} (mismatched utterance). Genuine text usage must order WER as \texttt{oracle} $<$ \texttt{noisy\_asr} $<$ \texttt{null} $<$ \texttt{shuffled}.
+Offline text-guided \emph{speech inpainting} breaks this ceiling by conditioning reconstruction on an auxiliary transcript—either from an audiobook/dubbing script (\texttt{oracle}) or estimated from the degraded signal via ASR (\texttt{noisy\_asr}). Yet simply attaching a text encoder rarely works out of the box: because most frames remain observed, multimodal models suffer from \emph{modality collapse}, learning to copy local acoustics while ignoring text.
 
-Our contributions are: (i)~a speaker-disjoint LibriTTS-R benchmark across three clean-gap regimes with a single-pass frozen test set, seven metrics, and paired bootstrap CIs; (ii)~Mini-FlowSE (14M backbone trained from scratch), whose combined anti-collapse package resolves naive text collapse without external forced alignment; (iii)~an adaptive hybrid wrapper pairing a zero-shot F5-TTS backbone with our trained Wave-U-Net, showing large pretrained-hybrid gains on severe gaps while compact 16~kHz specialization outperforms it whenever text is absent. Code: \url{https://github.com/giuxeppe/text-guided-speech-restoration}.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.98\columnwidth,
+  height=4.2cm,
+  ylabel={WER $\downarrow$},
+  ylabel style={font=\scriptsize, yshift=-4pt},
+  symbolic x coords={Mild,Medium,Extreme},
+  xtick=data,
+  xticklabel style={font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  ymin=0.04, ymax=0.66,
+  ymajorgrids=true,
+  grid style={dashed, gray!30},
+  legend style={
+    font=\tiny,
+    at={(0.02,0.98)},
+    anchor=north west,
+    fill=white,
+    fill opacity=0.92,
+    draw=gray!40,
+    inner sep=1.5pt,
+    row sep=-1.2pt
+  },
+  legend cell align=left,
+  enlarge x limits=0.14
+]
+\addplot[color=cSlate, dashed, line width=0.9pt, mark=square*, mark size=1.3pt]
+  coordinates {(Mild,0.1707) (Medium,0.2976) (Extreme,0.4970)};
+\addlegendentry{Wave-U-Net 05b (\texttt{null})}
 
-% ------------------------------------------------------------------------------
-\section{Related work}
+\addplot[color=cOrange, dotted, line width=1.15pt, mark=triangle*, mark size=1.5pt]
+  coordinates {(Mild,0.1193) (Medium,0.2466) (Extreme,0.5378)};
+\addlegendentry{A Text-naive (\texttt{oracle}, collapsed)}
 
-Text-guided speech inpainting was pioneered by SpeechPainter \cite{borsos2022speechpainter}, conditioning a Log-Mel Perceiver on transcripts and already noting L1 over-smoothing and degradation under noise/reverb. Text-based speech editing -- A$^3$T \cite{bai2022a3t}, FluentSpeech \cite{jiang2023fluentspeech}, and FluentEditor2 \cite{liu2024fluenteditor2} -- reconstructs masked LibriTTS spans (400 test clips) using MFA forced alignment. At large scale, Voicebox \cite{le2023voicebox} applies non-autoregressive Flow Matching with CFG to infilling, VoiceCraft \cite{peng2024voicecraft} performs neural-codec infilling, and F5-TTS \cite{chen2025f5tts} (our Method~B backbone) trains OT-CFM on a DiT over $\sim$100k\,h of Emilia without forced alignment. Rather than replicating industrial pretraining on a single T4 GPU, we causally isolate linguistic conditioning via controlled ablations, a strong waveform baseline, and a separate pretrained reference.
+\addplot[color=cPurple, dash dot, line width=0.9pt, mark=diamond*, mark size=1.3pt]
+  coordinates {(Mild,0.1254) (Medium,0.2472) (Extreme,0.5356)};
+\addlegendentry{A Full (\texttt{null})}
 
-% ------------------------------------------------------------------------------
-\section{Method}\label{sec:method}
+\addplot[color=cBlue, solid, line width=1.25pt, mark=*, mark size=1.5pt]
+  coordinates {(Mild,0.1107) (Medium,0.1640) (Extreme,0.3113)};
+\addlegendentry{\textbf{A Full 14M (\texttt{oracle})}}
 
-\subsection{Task, dataset splits, and degradation}
+\addplot[color=cRed, dashed, line width=0.95pt, mark=x, mark size=1.7pt]
+  coordinates {(Mild,0.1308) (Medium,0.2928) (Extreme,0.5662)};
+\addlegendentry{B Hybrid 337M (\texttt{null})}
 
-Given a degraded 16~kHz waveform, an observed-sample mask, and a transcript, the offline system outputs the restored waveform. Observed samples are recomposed bit-exactly ($\mathrm{max\_error}=0$) via in-gap RMS/boundary alignment and short edge crossfade, so all metric changes arise strictly inside gaps. A known gap mask matches VoIP/WebRTC packet-loss concealment (PLC) metadata, though our models are offline and not evaluated for real-time streaming.
+\addplot[color=cTeal, solid, line width=1.25pt, mark=pentagon*, mark size=1.5pt]
+  coordinates {(Mild,0.1053) (Medium,0.1081) (Extreme,0.1053)};
+\addlegendentry{\textbf{B Hybrid 337M (\texttt{oracle})}}
+\end{axis}
+\end{tikzpicture}
+\vskip -0.10in
+\caption{Frozen \texttt{test.clean} WER across erasure severity (400 clips/regime). \texttt{A Text-naive} collapses onto \texttt{A Full (null)}; our anti-collapse package (\texttt{A Full}) cuts extreme WER by $-22.4$\,pp at 14M parameters, while \texttt{B Hybrid} stays flat in \texttt{oracle} yet trails compact models in \texttt{null}.}
+\label{fig:overview_wer}
+\vskip -0.08in
+\end{figure}
 
-We materialize LibriTTS-R \cite{koizumi2023librittsr} at 16~kHz mono (clips 1--4\,s, mean 2.43\,s) via deterministic round-robin speaker selection and SHA-256-frozen manifests: 44,472 train clips (30.0\,h, 92.6\%, 1,127 speakers), 1,765 validation (1.2\,h, 3.7\%, 40 speakers), and 1,801 test (1.2\,h, 3.7\%, 38 speakers), with verified zero speaker overlap across manifests. Under T4 budget limits, Method~A trains on 8,192 deterministic clips ($\sim$5.5\,h, 91.1\% of active clips), while validation and frozen test each use 400 distinct clips (4.4\% / 4.4\%, evaluated $\times$3 regimes = 1,200 observations/mode). Unlike utterance-level random 80/10/10 splits (speaker leakage), speaker-disjoint $\sim$91/4.4/4.4 matches LibriTTS editing practice (FluentEditor2: 98/1/1, $N=400$ \cite{liu2024fluenteditor2}) with tight CIs ($\pm 1\text{--}2\%$ WER).
+Our research question is causal: \emph{does textual guidance reconstruct missing speech better than acoustic context alone while preserving observed audio bit-exactly?} Holding splits, degradation, budget, and scoring fixed, we vary only test-time text across \texttt{oracle}, \texttt{noisy\_asr}, \texttt{null} (empty), and \texttt{shuffled} (mismatched utterance). Genuine text usage must order WER as $\texttt{oracle} < \texttt{noisy\_asr} < \texttt{null} < \texttt{shuffled}$.
 
-Wave-U-Net was pretrained on 20~ms Gilbert--Elliott loss \cite{elliott1963estimates}; a Phase~07 noisy stress-test (600 val clips) exposed a Vocos 24~kHz ceiling (UTMOS 2.524). Phases~08--10 evaluate all systems on an identical clean multi-burst grid (zero noise) with nominal targets \emph{mild} (5--8\%, 40--80\,ms), \emph{medium} (12--16\%, 80--160\,ms), and \emph{extreme} (22--32\%, 150--300\,ms); the frozen masker overshoots equally on short clips (fixed post-freeze).
+Figure~\ref{fig:overview_wer} summarizes our frozen-test findings. Our contributions are: (1)~a speaker-disjoint 16~kHz LibriTTS-R benchmark across three burst regimes with seven metrics and paired bootstrap CIs; (2)~a vocoder copy-synthesis audit fixing an 80\,ms lag in SpeechBrain HiFi-GAN plus \textbf{Mini-FlowSE} (14M backbone from scratch), whose four-part anti-collapse recipe resolves text collapse without external forced alignment; (3)~an adaptive \textbf{F5-TTS + Wave-U-Net} hybrid reference showing large pretrained gains on severe gaps while compact 16~kHz modeling wins whenever text is absent. Code and 83 tests: \url{https://github.com/giuxeppe/text-guided-speech-restoration}.
 
-\subsection{Architectures under comparison}
+% ==============================================================================
+\section{Related Work}
 
-\paragraph*{Audio-only baseline (Wave-U-Net 05b).} Temporal Wave-U-Net \cite{stoller2018waveunet} with four $2\times$ downsampling stages ($16\times$ compression), skip connections, and a dilated non-causal bottleneck taking \texttt{[degraded, observed\_mask, valid\_mask]} without text.
+\textbf{SpeechPainter} \cite{borsos2022speechpainter} pioneered transcript-conditioned Log-Mel inpainting, noting L1 over-smoothing and sensitivity to noise/reverb. Text-based editors—\textbf{A$^3$T} \cite{bai2022a3t}, \textbf{FluentSpeech} \cite{jiang2023fluentspeech}, and \textbf{FluentEditor2} \cite{liu2024fluenteditor2}—reconstruct masked LibriTTS spans ($N=400$ test clips) via MFA forced alignment. At industrial scale, \textbf{Voicebox} \cite{le2023voicebox} applied non-autoregressive Flow Matching \cite{lipman2023flowmatching,tong2024cfm} with CFG \cite{ho2022cfg} over $>50\text{k}$\,h, \textbf{VoiceCraft} \cite{peng2024voicecraft} infilled neural codec tokens, and \textbf{F5-TTS} \cite{chen2025f5tts} trained OT-CFM on a DiT over $\sim$100k\,h without forced alignment. Rather than replicating industrial pretraining on one T4 GPU, we causally isolate linguistic conditioning from scratch and contrast compact specialization against a pretrained hybrid reference under identical bit-exact constraints.
 
-\paragraph*{Method A: Mini-FlowSE 16 kHz (14M trainable backbone).} An $x_1$-residual OT-CFM \cite{lipman2023flowmatching,tong2024cfm} 6-layer transformer trained from scratch in native 16~kHz 80-bin Log-Mel space (10-step midpoint ODE), paired with frozen WavLM-base-plus \cite{chen2022wavlm} and a 2-layer phonetic encoder via cross-attention. Copy-synthesis ruled out Vocos 24~kHz (18 dead Mel bands, UTMOS 2.524) and exposed an 80~ms padding shift in frozen SpeechBrain HiFi-GAN 16~kHz \cite{kong2020hifigan}; cropping it achieved UTMOS 4.023, PESQ 3.030, STOI 0.895. To resolve naive text collapse (Section~\ref{sec:results}), A~Full jointly applies four mechanisms: leak-free masking on audio entering WavLM ($p=0.70$), $4\times$ missing-frame loss weight, an auxiliary phonetic CTC loss ($2.381 \to 0.062$), and 20\% text dropout with inference CFG ($w=1.5$, chosen on validation). Because ablations use differently weighted losses (weight 1 vs.\ 4 and $+0.25\,\mathcal{L}_{\text{CTC}}$), raw validation losses are not directly comparable and selection relies strictly on downstream metrics.
+% ==============================================================================
+\section{Architecture and Training Methodology}
 
-\paragraph*{Method B: F5-TTS Hybrid (337M pretrained reference).} Adaptation of a zero-shot F5-TTS \cite{chen2025f5tts} backbone (DiT + ConvNeXt, NFE 16, CFG 2.0) to multi-burst 16~kHz infilling with observed-only RMS normalization and an anti-leakage wrapper. Its output is blended with our trained Wave-U-Net via a fixed heuristic duration/cosine window (stabilizing micro-gaps/edges; only F5-TTS is zero-shot) before bit-exact recomposition. Selected on validation over pure F5-TTS, beating Pure on all five medium/extreme metrics (extreme UTMOS 3.127 vs.\ 3.065, PESQ 1.594 vs.\ 1.542) and mild PESQ (2.814 vs.\ 2.469).
+Two design priors shape our pipeline. First, PLC and editing metadata provide a binary observed-sample mask $m_{\text{obs}} \in \{0,1\}^T$; every model preserves observed samples \emph{bit-exactly} ($\mathrm{max\_error}=0$) via in-gap alignment and short edge crossfading, so metric changes arise strictly inside gaps. Second, we operate natively at mono 16~kHz and freeze every experimental axis across model families. Formal losses and PyTorch excerpts appear in Appendices~A and~B.
 
-\subsection{Evaluation protocol}
+\subsection{Dataset Splits, On-the-Fly Erasure, and Vocoder Audit}
 
-Seven metrics: WER/CER via frozen Whisper-base \cite{radford2023whisper}, UTMOS \cite{saeki2022utmos}, wideband PESQ, STOI, phase-invariant LSD (dB), and SI-SDR (dB). For the frozen test pass, Whisper was wrapped with a repetition guard (\texttt{max\_new\_tokens=96}, \texttt{no\_repeat\_ngram\_size=4}) applied uniformly to all models (validation used standard Whisper; cross-phase trends therefore reflect both split and decoder changes). Uncertainty uses clip-level paired percentile bootstrap (5,000 resamples, nominal 95\% CIs without multiplicity/speaker-cluster correction).
+We materialize \textbf{LibriTTS-R} \cite{koizumi2023librittsr} at 16~kHz mono (1--4\,s, mean 2.43\,s) via deterministic speaker round-robin (\texttt{seed=20260829}) into SHA-256-frozen manifests: 44,472 train (30.0\,h, 1,127 speakers), 1,765 validation (1.2\,h, 40 speakers), and 1,801 test clips (1.2\,h, 38 speakers), with verified \emph{zero speaker overlap} (Appendix Table~\ref{tab:dataset}). Under T4 budget limits, Method~A trains on 8,192 deterministic clips ($\sim$5.5\,h, 91.1\% of active clips, \texttt{int16} RAM cache), while validation and frozen test each use 400 distinct clips (4.4\% / 4.4\%, $\times 3$ regimes $=1{,}200$ obs/mode), avoiding random-split speaker leakage and matching LibriTTS editing practice \cite{liu2024fluenteditor2}.
 
-% ------------------------------------------------------------------------------
-\section{Results}\label{sec:results}
+No pre-corrupted audio is saved to disk: masks are generated deterministically on the fly. Wave-U-Net was trained on 20\,ms Gilbert--Elliott bursts \cite{elliott1963estimates}; an initial Phase~07 noisy GSR stress-test (600 val clips, Table~\ref{tab:vocoder_gsr}) showed composite noise plus a 24~kHz vocoder capped UTMOS below 1.95. Phases~08--10 therefore evaluate all models on an identical \emph{clean multi-burst grid} (zero noise) with nominal targets \emph{mild} (5--8\%, 40--80\,ms), \emph{medium} (12--16\%, 80--160\,ms), and \emph{extreme} (22--32\%, 150--300\,ms); the frozen masker overshoots equally on short clips (27.5--41.3\% on extreme listening clips, hardened post-freeze in \texttt{artifacts/PROVENANCE.md}).
 
-Table~\ref{tab:master} reports the frozen test evaluation. Both multimodal models follow the strict point ordering \texttt{oracle} $<$ \texttt{noisy\_asr} $<$ \texttt{null} $<$ \texttt{shuffled} in WER across all regimes, and all 18/18 nominal 95\% CIs for \texttt{oracle} vs.\ non-oracle modes exclude zero. On extreme gaps, \texttt{oracle} improves over \texttt{null} by $+22.4$ WER points for A~Full (95\% CI $[20.0\%, 24.9\%]$) and $+46.1$ for B~Hybrid (CI $[43.8\%, 48.4\%]$). Even without oracle scripts, \texttt{noisy\_asr} beats both audio-only baselines on medium and extreme (0.4555 and 0.4112 vs.\ 0.4970 Wave-U-Net and 0.5333 A~Audio-only).
+Copy-synthesis diagnostics on 32 clean clips (clean UTMOS $4.230$, Table~\ref{tab:vocoder_gsr} and Figure~\ref{fig:vocoder_cfg}) ruled out \texttt{Vocos 24~kHz} \cite{siuzdak2024vocos} (UTMOS $2.524$, 18/100 dead Mel bands above 8~kHz, despite lossless $16{\leftrightarrow}24$\,kHz FFT round-trip $\mathrm{LSD}=0.0116$\,dB). Native 16~kHz SpeechBrain \texttt{HiFi-GAN} \cite{kong2020hifigan} initially failed alignment ($\mathrm{STOI}=0.177$, $\mathrm{LSD}=19.42$\,dB) due to uncropped \texttt{inference\_padding=5} (1,280 samples $=80$\,ms lag); symmetric cropping restored zero lag and reached \textbf{UTMOS 4.023, PESQ 3.030, STOI 0.895} ($+1.50$ UTMOS, Slaney 80-bin Log-Mel stats $\mu=-4.86, \sigma=2.27$).
 
-The ablation confirms why naive conditioning fails: A~Text-naive is indistinguishable across \texttt{oracle}, \texttt{null}, and \texttt{shuffled} (extreme WER 0.5378 / 0.5292 / 0.5368; STOI 0.759 / 0.758 / 0.758), collapsing to audio-only. A~Full's combined package cuts extreme \texttt{oracle} WER from 0.5378 to 0.3113 and LSD from 6.054 to 5.560\,dB (individual leave-one-out effects are not isolated here).
+\subsection{Compared Model Families}
 
-Cross-model 95\% CIs exclude zero for A~Full over Wave-U-Net ($-6.0 / -13.4 / -18.6$ WER) and A~Audio-only ($-0.9 / -7.7 / -22.2$) across all regimes. On mild, the B~Hybrid vs.\ A~Full WER difference is not resolved by the 95\% CI ($\Delta=+0.54\%$, CI $[-0.26\%, +1.36\%]$, whereas CER CI $[0.02\%, 0.99\%]$ and UTMOS/PESQ/STOI favor B, and A~Full leads in LSD: 1.267 vs.\ 1.392\,dB); on medium and extreme, B~Hybrid leads ($+5.6$ and $+20.6$ WER), combining pretraining, scale, architecture, and blending. Without text (\texttt{null}), compact A~Audio-only (8.6M) beats 337M B~Hybrid on WER and LSD in every regime (e.g., medium WER 0.2408 vs.\ 0.2928; LSD 2.792 vs.\ 3.262\,dB).
+\paragraph*{Audio-Only Baseline (Wave-U-Net 05b).}
+A non-causal 1-D U-Net \cite{stoller2018waveunet} taking $[\text{degraded}, m_{\text{obs}}, m_{\text{valid}}]$ without text: four $2\times$ strided downsampling stages ($16\times$ compression, 1~kHz bottleneck), dilated skip connections, and a depthwise dilated bottleneck (dilations $1\dots 243$), trained with $5\times$ missing-L1 plus 3-scale STFT loss (Appendix~A, Eqs.~\eqref{eq:wave_total}--\eqref{eq:wave_stft}).
 
-Validation CFG sweep (150 extreme clips) chose $w=1.5$ over $w=2.0$ (WER 0.3126 vs.\ 0.2900) as $w=1.5$ achieved the best UTMOS, LSD, PESQ, and STOI. Listening on extreme test clips (realized 27.5--41.3\% due to short-clip overshoot) reveals opposite failure modes: A~Full suffers from L1/Mel over-smoothing (muffled gaps), whereas B~Hybrid in \texttt{null} produces fluent wrong hallucinations (UTMOS 2.823, WER 0.5662, worse than A~Audio-only); \texttt{oracle} text with Hybrid resolves both.
+\paragraph*{Method A: Mini-FlowSE 16 kHz (14M Trainable Backbone).}
+An $x_1$-residual OT-CFM 6-layer 1-D Flow-DiT ($\text{dim}=320$, 8 heads, ConvFFN $\text{ff}=896$, AdaLN-Zero) trained from scratch in normalized 16~kHz 80-bin Log-Mel space with frozen cropped HiFi-GAN, 13-layer weighted-sum frozen \textbf{WavLM-base-plus} \cite{chen2022wavlm} (projected to 128-d), and a 2-layer ARPAbet phoneme Transformer fused via cross-attention. Phase~07 ablations confirmed $x_1$-residual anchoring beat raw velocity prediction (WER $0.938 \to 0.281$) and 10-step midpoint ODE beat 1-step synthesis ($+0.21$ UTMOS).
 
-% ------------------------------------------------------------------------------
-\section{Discussion, limitations, and conclusions}
+We trained three 12-epoch variants on identical data (AdamW, EMA $0.992$, fp16, 99.0\,min combined training / 1h\,42m wall-time, VRAM $\le 1.48$\,GiB; Table~\ref{tab:validation}): \textbf{A~Audio-only} (8.61M), \textbf{A~Text-naive} (14.00M, unweighted loss, no extra masking), and \textbf{A~Full} (14.01M), which combines four anti-collapse mechanisms (Listing~\ref{lst:loss}):
+(i)~\emph{leak-free masking} ($p=0.70$, 100--250\,ms blocks zeroed on both Mel and the waveform entering WavLM);
+(ii)~$4\times$ \emph{missing-frame loss weight} ($\lambda_{\text{mask}}=4.0$);
+(iii)~\emph{auxiliary monotonic CTC loss} \cite{graves2006ctc} ($\lambda_{\text{CTC}}=0.25$, converging $2.381 \to 0.062$ without MFA); and
+(iv)~20\% \emph{text dropout} with inference CFG ($w=1.5$, chosen on validation). Because ablations optimize differently weighted objectives, raw validation losses are non-comparable and selection relies strictly on downstream metrics.
 
-Three takeaways emerge: (1)~textual guidance has a strong causal impact growing sharply on medium/extreme gaps (mild nominally retains 92--95\% original audio); (2)~overcoming modality collapse is a training/objective design problem tractable at 14M trainable parameters; (3)~pretrained scale, architecture, and blending separate B~Hybrid from A~Full on severe gaps, yet compact 16~kHz specialization outperforms it when text is absent.
+\paragraph*{Method B: F5-TTS Hybrid (337M Pretrained Reference).}
+Zero-shot \textbf{F5-TTS} (\texttt{F5TTS\_v1\_Base}, 337M params, $\sim$100k\,h Emilia, $\text{NFE}=16$, $\text{CFG}=2.0$, sway $-1.0$) \cite{chen2025f5tts} wrapped with runtime anti-leakage verification and observed-only RMS normalization. Inside gaps, F5-TTS (dominant in long interiors, $\alpha_{\text{cap}}=0.85$) is blended with trained \textbf{Wave-U-Net 05b} (stabilizing micro-gaps/edges) via a duration- and edge-distance-aware raised-cosine window (Eqs.~\eqref{eq:hybrid_alpha}--\eqref{eq:bit_exact}; Listing~\ref{lst:blend}), then recomposed bit-exactly. On 400 validation clips (Table~\ref{tab:validation}), \textbf{Hybrid} beat \textbf{Pure} F5-TTS on 14/15 metric cells (all medium/extreme metrics plus mild UTMOS $3.561$ vs.\ $3.413$ and PESQ $2.814$ vs.\ $2.469$), earning selection for test.
 
-\paragraph*{Limitations.} A~Full loses $\sim$0.10 UTMOS vs.\ A~Audio-only on mild and trails Wave-U-Net in extreme UTMOS (2.629 vs.\ 2.863) despite large WER/LSD/STOI gains; Mel-vocoder models have near-0\,dB extreme SI-SDR ($-0.06$ vs.\ 3.82\,dB) due to phase invariance; speaker identity inside gaps is not directly measured (no SIM-o or blind human MOS); evaluation uses one ASR, nominal utterance-level CIs without speaker clustering, and clean read English (1--4\,s) with known masks; and B~Hybrid's Emilia pretraining may overlap LibriVox. Future work: leave-one-out ablations, noisy-text training, SIM-o, speaker-clustered bootstrap, and real-time benchmarking. Our pipeline (frozen Kaggle snapshot vs.\ post-audit hardening; 83 tests, CI) answers the question affirmatively.
+% ==============================================================================
+\section{Evaluation and Results}
 
-\paragraph*{Authors' contributions.} Equal contribution to design, evaluation, and writing. [Student One]: speaker-disjoint pipeline, Wave-U-Net baseline, Method~B hybrid wrapper, listening analysis; [Student Two]: HiFi-GAN 16~kHz diagnostics, Method~A Mini-FlowSE and anti-collapse/CTC/CFG training, unified evaluation/freeze.
+\paragraph*{Protocol.}
+We evaluate \textbf{seven metrics}: \textbf{WER/CER} via frozen \texttt{whisper-base} \cite{radford2023whisper} (with uniform repetition guard \texttt{max\_new\_tokens=96, no\_repeat\_ngram\_size=4} on frozen test), \textbf{UTMOS} \cite{saeki2022utmos}, wideband \textbf{PESQ}, \textbf{STOI}, phase-invariant \textbf{LSD} (dB), and \textbf{SI-SDR} (dB), plus clip-level paired percentile bootstrap 95\% CIs (5,000 resamples, nominal without multiplicity or speaker-cluster correction). Held-out \texttt{test.clean} was opened \emph{once} after freezing all models (1h\,52m on T4; Tables~\ref{tab:master}--\ref{tab:bootstrap}, Figures~\ref{fig:causal_bars}--\ref{fig:vocoder_cfg}).
 
-% ------------------------------------------------------------------------------
-\section{Statement on the use of AI}\label{sec:ai}
-%
-We used LLM-based coding assistants under continuous supervision for: (i)~code refactoring, audit hardening, and bug diagnosis (80~ms HiFi-GAN padding shift, \texttt{int16} RAM cache, F5-TTS anti-leakage wrapper); (ii)~literature synthesis; (iii)~documentation and prose editing. All experimental choices, Kaggle runs, metric checks, and critical analyses were executed and validated by both authors, who take full responsibility for every component.
-%
+\paragraph*{Causal Ordering and Modality Collapse.}
+On frozen \texttt{test.clean} (Table~\ref{tab:master}), both multimodal models strictly follow $\texttt{oracle} < \texttt{noisy\_asr} < \texttt{null} < \texttt{shuffled}$ in WER across every regime, with \textbf{18/18 nominal 95\% CIs} for \texttt{oracle} vs.\ non-oracle modes excluding zero (Table~\ref{tab:bootstrap}, Figure~\ref{fig:ci_tradeoff} left). On \emph{extreme}, \texttt{oracle} beats \texttt{null} by \textbf{$+22.42$\,pp} WER for \textbf{A~Full} (CI $[+20.03, +24.87]$) and \textbf{$+46.09$\,pp} for \textbf{B~Hybrid} (CI $[+43.83, +48.39]$). Even without oracle scripts, \texttt{noisy\_asr} beats both audio-only baselines on \emph{medium}/\emph{extreme} ($0.4555$ and $0.4112$ vs.\ $0.4970$ Wave-U-Net and $0.5333$ A~Audio-only). Meanwhile, \textbf{A~Text-naive} proves naive fusion collapses completely across \texttt{oracle}/\texttt{null}/\texttt{shuffled} (extreme WER $0.5378/0.5292/0.5368$; STOI $0.759/0.758/0.758$), whereas \textbf{A~Full} slashes extreme \texttt{oracle} WER to \textbf{$0.3113$} and LSD from $6.054 \to \mathbf{5.560}$\,dB (leave-one-out terms are not isolated separately).
+
+\paragraph*{Cross-Model Trade-Offs, CFG, and Failure Modes.}
+Cross-model 95\% CIs exclude zero for \textbf{A~Full (\texttt{oracle})} over Wave-U-Net ($-6.00/{-}13.37/{-}18.56$\,pp WER) and A~Audio-only ($-0.89/{-}7.69/{-}22.20$\,pp) in all regimes. On \emph{mild}, the WER gap between 337M \textbf{B~Hybrid (\texttt{oracle})} and 14M \textbf{A~Full (\texttt{oracle})} is unresolved by the 95\% CI ($\Delta=+0.54$\,pp, CI $[-0.26, +1.36]$; CER and UTMOS/PESQ/STOI favor B, while A~Full leads in LSD: $1.267$ vs.\ $1.392$\,dB). On \emph{medium}/\emph{extreme}, B~Hybrid leads by $+5.58/{+}20.61$\,pp WER, combining 100k\,h pretraining, scale, DiT architecture, and blending. Without text (\texttt{null}), compact 8.6M \textbf{A~Audio-only} beats 337M \textbf{B~Hybrid} in WER and LSD in \emph{every} regime (medium WER $0.2408$ vs.\ $0.2928$; LSD $2.792$ vs.\ $3.262$\,dB). Validation CFG sweep (150 extreme clips, Figure~\ref{fig:vocoder_cfg} right) chose $w=1.5$ over $w=2.0$ (WER $0.3126$ vs.\ $0.2900$, $-6.1$\,pp vs.\ $w=1.0$) as $w=1.5$ won 4/5 metrics. Listening and Figure~\ref{fig:ci_tradeoff} (right) expose opposite failure modes: \textbf{A~Full} exhibits L1/Mel \emph{over-smoothing} (muffled gaps without fabricating words), whereas \textbf{B~Hybrid} in \texttt{null}/\texttt{shuffled} produces \emph{fluent hallucinations} ($\text{UTMOS}=2.823/2.963$, $\text{WER}=0.5662/0.5850$); \texttt{oracle} text with Hybrid resolves both ($\text{WER}=0.1053$, $\text{UTMOS}=3.127$).
+
+% ==============================================================================
+\section{Discussion, Limitations, and Conclusions}
+
+Three takeaways answer our question affirmatively: (1)~linguistic guidance delivers a strong causal gain growing sharply with gap severity (\emph{mild} retains 92--95\% original audio); (2)~solving modality collapse is an objective/masking problem tractable at 14M parameters and 5.5\,h without forced alignment; (3)~pretrained scale and blending separate B~Hybrid from A~Full on severe gaps, yet compact 16~kHz modeling outperforms it when text is absent.
+
+\paragraph*{Limitations and Future Work.}
+A~Full loses $\sim$0.10 UTMOS vs.\ A~Audio-only on \emph{mild} and trails Wave-U-Net in extreme UTMOS ($2.629$ vs.\ $2.863$) despite large WER/LSD/STOI gains; Mel-vocoder models score near $0$\,dB extreme SI-SDR ($-0.06$ vs.\ $3.82$\,dB) due to phase invariance; SIM-o and human MOS are unmeasured; evaluation uses one ASR, nominal utterance-level CIs without speaker clustering, and clean 1--4\,s English with known masks (offline, non-streaming); and F5-TTS's Emilia pretraining may overlap LibriVox/LibriTTS-R. Post-freeze audit hardening (Nyquist fix, disjoint burst allocator, count validation, 83 tests, CI) is separated in \texttt{artifacts/PROVENANCE.md}. Future work: leave-one-out ablations, noisy-text training, SIM-o, speaker-clustered bootstrap, and streaming latency.
+
+\paragraph*{Authors' Contributions.}
+Equal contribution to design, evaluation, and writing. \textbf{Student One}: speaker-disjoint pipeline, Wave-U-Net 05b, Method~B F5-TTS anti-leakage/hybrid wrapper, listening analysis. \textbf{Student Two}: HiFi-GAN 16~kHz diagnostics (80\,ms fix), Method~A Mini-FlowSE and anti-collapse/CTC/CFG training, unified evaluation and test freeze.
+
+% ==============================================================================
+% EVERYTHING BELOW IS OUTSIDE THE 3-PAGE MAIN REPORT
+% ==============================================================================
+\clearpage
+
+\section*{Statement on the Use of AI}
+
+We used LLM-based coding and research assistants under continuous human supervision throughout the project, keeping scientific ownership strictly with both authors:
+\begin{itemize}
+\item \textbf{Literature and Architecture Exploration:} AI assisted in surveying speech inpainting and Flow Matching literature (SpeechPainter, FluentEditor2, Voicebox, F5-TTS) and comparing vocoder trade-offs. All research hypotheses, the four-mode causal probe, the three-family benchmark, and the four-part anti-collapse recipe were designed by the authors.
+\item \textbf{Implementation, Debugging, and Hardening:} AI supported boilerplate scaffolding, code refactoring, and signal-processing bug diagnosis—specifically pinpointing the 80\,ms \texttt{inference\_padding=5} offset in SpeechBrain HiFi-GAN, implementing the \texttt{int16} RAM shard cache for Kaggle T4 memory limits, engineering F5-TTS's anti-leakage signature check, and writing post-audit regression tests (83 passing unit tests and GitHub Actions CI).
+\item \textbf{Evaluation and Reporting:} AI assisted with the unified evaluation runner, paired bootstrap scripts, English prose editing, TikZ/PGFPlots vector figures, and mathematical formatting in the Appendix. Every Kaggle run, checkpoint selection, metric check, and listening analysis was executed and validated by both authors, who take full responsibility for every component.
+\end{itemize}
 
 \bibliography{references}
 \bibliographystyle{dlaiml2026}
+
+% ==============================================================================
+\appendix
+\section*{Appendix}
+
+\subsection*{A. Mathematical Formulation and Loss Functions}
+
+This section formalizes the exact objectives, ODE sampling, hybrid recomposition, and metrics implemented in \texttt{src/speech\_restore/}.
+
+\paragraph*{1. OT-CFM Path and $x_1$-Residual Parameterization (Method~A).}
+Given normalized clean 16~kHz 80-bin Log-Mel target $x_1 \in \mathbb{R}^{F \times T_m}$ ($F=80$, hop 256 $=16$\,ms), Gaussian prior $x_0 \sim \mathcal{N}(0, I)$, and flow time $t \sim \mathcal{U}(10^{-4}, 1-10^{-4})$, the OT-CFM linear path is:
+\begin{equation}
+x_t = \bigl(1 - (1 - \sigma_{\min})t\bigr)\,x_0 + t\,x_1, \quad \sigma_{\min} = 10^{-4}.
+\label{eq:cfm_path}
+\end{equation}
+Mini-FlowSE predicts a clean-target residual $f_\theta(x_t, t, c)$ anchored to the degraded Mel $x_{\text{cond}}$ on observed frames $m_{\text{obs}} \in \{0,1\}^{T_m}$, inducing the velocity field:
+\begin{equation}
+\begin{aligned}
+\hat{x}_1 &= m_{\text{obs}} \odot x_{\text{cond}} + f_\theta(x_t, t, c), \\
+v_\theta(x_t, t, c) &= \frac{\hat{x}_1 - (1 - \sigma_{\min}) x_t}{1 - (1 - \sigma_{\min}) t}.
+\end{aligned}
+\label{eq:x1_vel}
+\end{equation}
+Observed frames anchor $\hat{x}_1$ directly; missing frames ($m_{\text{obs}}=0$) synthesize missing speech conditioned on masked WavLM features and ARPAbet phonemes.
+
+\paragraph*{2. Masked Hybrid L1/MSE Flow Loss.}
+Per-frame error combines L1 (spectral sharpness) and MSE (energy stability), up-weighted by $\lambda_{\text{mask}}=4.0$ on missing frames ($\mathcal{M} = \{n : m_{\text{obs},n}=0 \land m_{\text{val},n}=1\}$):
+\begin{equation}
+\ell_n = \frac{1}{F}\sum_{f=1}^{F}\!\left(|\hat{x}_{1,f,n} - x_{1,f,n}| + \tfrac{1}{2}(\hat{x}_{1,f,n} - x_{1,f,n})^2\right),
+\end{equation}
+\begin{equation}
+\mathcal{L}_{\text{flow}} = \frac{\sum_{n \in \mathcal{V}} w_n \ell_n}{\sum_{n \in \mathcal{V}} w_n}, \quad
+w_n = \begin{cases} \lambda_{\text{mask}} & n \in \mathcal{M}, \\ 1 & n \in \mathcal{V} \setminus \mathcal{M}. \end{cases}
+\label{eq:flow_loss}
+\end{equation}
+Without $\lambda_{\text{mask}}>1$ (\texttt{A Text-naive}), $\sim$80--85\% of the loss averages over trivially copied observed frames, starving cross-attention.
+
+\paragraph*{3. Auxiliary Monotonic CTC Phoneme Loss.}
+On non-text-dropped examples, a linear head maps final DiT states $h_{\text{norm}} \in \mathbb{R}^{T_m \times D}$ to phoneme log-probabilities $p = \log\mathrm{softmax}(W_{\text{ctc}} h_{\text{norm}})$ and computes CTC loss \cite{graves2006ctc} against target phonemes $\mathbf{y}$:
+\begin{equation}
+\mathcal{L}_{\text{FlowSE}} = \mathcal{L}_{\text{flow}} + \lambda_{\text{CTC}}\,\mathcal{L}_{\text{CTC}}(p, \mathbf{y}), \quad \lambda_{\text{CTC}} = 0.25.
+\label{eq:total_flowse}
+\end{equation}
+This aligns linguistic states monotonically inside gaps without external forced alignment ($\mathcal{L}_{\text{CTC}}: 2.381 \to 0.062$).
+
+\paragraph*{4. Classifier-Free Guidance and Midpoint ODE.}
+With 20\% training text dropout, inference evaluates conditional and unconditional velocity branches in a batched $2B$ pass and integrates $N=10$ midpoint steps over $t_k = k/N$:
+\begin{equation}
+\begin{aligned}
+v_{\text{CFG}}(x, t) &= v_\theta(x, t, \varnothing) \\
+&\quad + w\bigl(v_\theta(x, t, c_{\text{text}}) - v_\theta(x, t, \varnothing)\bigr),
+\end{aligned}
+\label{eq:cfg}
+\end{equation}
+\begin{equation}
+\begin{aligned}
+x_{\text{mid}} &= x_k + \tfrac{\Delta t}{2}\, v_{\text{CFG}}(x_k, t_k), \\
+x_{k+1} &= x_k + \Delta t\, v_{\text{CFG}}\bigl(x_{\text{mid}}, t_k + \tfrac{\Delta t}{2}\bigr).
+\end{aligned}
+\label{eq:midpoint}
+\end{equation}
+
+\paragraph*{5. Wave-U-Net 05b Restoration Objective (Baseline).}
+Trained on 16~kHz waveforms $y, \hat{y} \in \mathbb{R}^T$ ($\lambda_{\text{miss}}=5.0$, $S=3$ FFT sizes $\{256, 512, 1024\}$, hop $N_s/4$):
+\begin{equation}
+\begin{aligned}
+\mathcal{L}_{\text{WaveUNet}} &= \mathcal{L}_{\text{wav}} + \lambda_{\text{miss}}\,\mathcal{L}_{\text{miss-L1}} \\
+&\quad + \frac{1}{S}\sum_{s=1}^{S}\!\left(\mathcal{L}_{\text{log-mag}}^{(s)} + \mathcal{L}_{\text{sc}}^{(s)} + \mathcal{L}_{\text{cplx}}^{(s)}\right),
+\end{aligned}
+\label{eq:wave_total}
+\end{equation}
+with $\mathcal{L}_{\text{miss-L1}} = \frac{1}{|\mathcal{M}|}\sum_{i\in\mathcal{M}}|y_i-\hat{y}_i|$, log-magnitude $\log(1+|X|)$ L1, Frobenius spectral convergence $\||X|-|\hat{X}|\|_F/\||X|\|_F$, and normalized complex L1:
+\begin{equation}
+\mathcal{L}_{\text{cplx}}^{(s)} = \frac{\|\mathrm{Re}(X_s-\hat{X}_s)\|_1 + \|\mathrm{Im}(X_s-\hat{X}_s)\|_1}{\|\mathrm{Re}(X_s)\|_1 + \|\mathrm{Im}(X_s)\|_1 + \epsilon}.
+\label{eq:wave_stft}
+\end{equation}
+
+\paragraph*{6. Adaptive Hybrid Blending and Bit-Exact Recomposition.}
+For each missing burst $[a, b)$ of length $L=b-a$, after collar lag/polarity alignment ($\pm 16$ samples), observed-only local RMS matching, and 64-sample cosine click removal, Method~B blends Wave-U-Net $\hat{y}_{\text{wu}}$ and F5-TTS $\hat{y}_{\text{f5}}$ using $r(L) = \mathrm{clip}\bigl(\frac{L-L_s}{L_l-L_s},0,1\bigr)$ ($L_s=320$, $L_l=1600$, $\alpha_{\text{cap}}=0.85$):
+\begin{equation}
+\begin{aligned}
+\alpha(n; L) &= \bigl(0.25 + 0.75\,r(L)\bigr)\,\alpha_{\text{cap}} \\
+&\quad \cdot \frac{1 - \cos\!\bigl(\pi\,\min(1, d(n)/R)\bigr)}{2},
+\end{aligned}
+\label{eq:hybrid_alpha}
+\end{equation}
+where $d(n) = \min(n, L-1-n)$ and $R = \min(64, \max(1, \lfloor L/2 \rfloor))$. Both Method~A and Method~B enforce bit-exact observed-region preservation:
+\begin{equation}
+\begin{aligned}
+\hat{y}_{\text{gap}} &= (1-\alpha)\,\hat{y}_{\text{wu}} + \alpha\,\hat{y}_{\text{f5}}, \\
+\hat{y}_{\text{out}} &= m_{\text{obs}} \odot y_{\text{deg}} + (1 - m_{\text{obs}}) \odot \hat{y}_{\text{gap}}.
+\end{aligned}
+\label{eq:bit_exact}
+\end{equation}
+
+\paragraph*{7. Phase-Invariant LSD and Paired Corpus Bootstrap.}
+Log-Spectral Distance ($N_{\text{fft}}=512$, hop $128$) measures spectral fidelity independent of vocoder phase:
+\begin{equation}
+\mathrm{LSD}(\hat{y}, y) = \frac{1}{T_f}\sum_{t=1}^{T_f}\sqrt{\frac{1}{K}\sum_{k=1}^{K}\!\left(10\log_{10}\frac{|Y_{k,t}|^2+\epsilon}{|\hat{Y}_{k,t}|^2+\epsilon}\right)^2}.
+\label{eq:lsd}
+\end{equation}
+For paired bootstrap CIs ($B=5{,}000$ resamples of $N=400$ clips), each draw $b$ computes corpus-level $\Delta\mathrm{WER}^{(b)} = \frac{\sum_{i\in\mathcal{I}_b} e^{\text{cmp}}_i}{\sum_{i\in\mathcal{I}_b} w_i} - \frac{\sum_{i\in\mathcal{I}_b} e^{\text{ref}}_i}{\sum_{i\in\mathcal{I}_b} w_i}$, reporting $[2.5\%, 97.5\%]$ empirical quantiles.
+
+\subsection*{B. Core PyTorch Implementation Excerpts}
+
+Listings~\ref{lst:loss} and~\ref{lst:blend} show the anti-collapse training objective (\texttt{mini\_flowse.py}) and adaptive bit-exact stitch (\texttt{pretrained\_restoration.py}).
+
+\begin{minipage}{\columnwidth}
+\begin{lstlisting}[style=dlaiPython,caption={Leak-free anti-collapse OT-CFM + CTC loss (\texttt{compute\_cfm\_loss}).},label=lst:loss]
+# 1. Leak-free extra masking (zeroes WavLM waveform too)
+cond_obs = frame_obs & valid_frames
+ssl_wav = degraded_wav
+if self.training and cfg.audio_time_mask_prob > 0:
+    extra = self._sample_anti_collapse_time_mask(
+        valid_frames)
+    cond_obs = cond_obs & (~extra)
+    wav_keep = F.interpolate(
+        (~extra).float()[:, None], size=degraded_wav.shape[-1],
+        mode="nearest")[:, 0].bool()
+    ssl_wav = torch.where(wav_keep, degraded_wav, 0.0)
+ssl_cond = self._extract_ssl_features(ssl_wav, valid_samples, T)
+
+# 2. OT-CFM path & x1-residual loss with 4x gap weight
+t = torch.rand(B, device=dev).clamp(1e-4, 1.0 - 1e-4)
+x0 = torch.randn_like(mel_clean)
+x_t = (1.0 - (1.0 - sigma) * t[:, None, None]) * x0 \
+      + t[:, None, None] * mel_clean
+raw, obs_f, h_norm = self._forward_backbone_with_hidden(
+    x_t, t, mel_deg, cond_obs, ssl_cond=ssl_cond,
+    phoneme_feats=p_feats, phoneme_padding=p_pad)
+pred_x1 = (obs_f * mel_deg + raw) * valid_frames[:, None]
+diff = pred_x1 - mel_clean
+frame_loss = (diff.abs() + 0.5 * diff.square()).mean(dim=1)
+w = torch.where((~cond_obs) & valid_frames, 4.0, 1.0) * valid_frames
+total = (frame_loss * w).sum() / w.sum().clamp_min(1.0)
+
+# 3. Auxiliary CTC alignment loss (non-dropped samples)
+if self.ctc_head is not None and cfg.ctc_loss_weight > 0:
+    ctc = self._compute_auxiliary_ctc_loss(
+        h_norm, phoneme_ids, valid_frames, text_drop_mask)
+    total = total + cfg.ctc_loss_weight * ctc
+\end{lstlisting}
+\end{minipage}
+
+\medskip
+\begin{minipage}{\columnwidth}
+\begin{lstlisting}[style=dlaiPython,caption={Adaptive hybrid blend and bit-exact stitch (\texttt{in\_gap\_boundary\_align\_and\_blend}).},label=lst:blend]
+for start, end in find_missing_bursts(time_obs[b], valid_len):
+    L = end - start
+    # Collar lag/polarity align, local RMS & cosine edge ramp ...
+    if anchor is not None:  # Wave-U-Net 05b anchor
+        ratio = min(1.0, max(0.0, (L - 320) / float(1600 - 320)))
+        alpha_max = (0.25 + 0.75 * ratio) * 0.85
+        pos = torch.arange(L, device=dev, dtype=torch.float32)
+        dist = torch.minimum(pos, (L - 1) - pos)
+        ramp = float(max(1, min(64, max(1, L // 2))))
+        win = 0.5 * (1.0 - torch.cos(
+            math.pi * (dist / ramp).clamp(0.0, 1.0)))
+        alpha = alpha_max * win
+        cand = (1.0 - alpha) * anchor + alpha * cand
+    predicted[b, start:end] = cand.clamp(-1.0, 1.0)
+# Guarantee observed_max_error == 0.0 bit-for-bit
+restored = torch.where(time_obs & valid, degraded_wav, predicted)
+\end{lstlisting}
+\end{minipage}
+
+\subsection*{C. Complete Experimental Tables and Figures}
+
+% --- TABLE 1: DATASET AUDIT ---
+\begin{table}[h]
+\caption{Speaker-disjoint LibriTTS-R 16~kHz manifest audit (\texttt{kaggle\_10}) and active T4 subsets (\texttt{seed=20260829}). Verified zero speaker overlap across splits.}
+\label{tab:dataset}
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{lccccc}
+\toprule
+Split & Source & Clips & Hrs & Spk & Active \\
+\midrule
+\texttt{train} & \texttt{train.clean.100+360} & 44,472 & 30.0 & 1,127 & 8,192 (91.1\%) \\
+\texttt{val} & \texttt{dev.clean} & 1,765 & 1.2 & 40 & 400 ($\times 3$) \\
+\texttt{test} & \texttt{test.clean} & 1,801 & 1.2 & 38 & 400 ($\times 3$) \\
+\midrule
+\textbf{Total} & \textbf{0 shared speakers} & \textbf{48,038} & \textbf{32.4} & \textbf{1,205} & \textbf{8,992} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+% --- TABLE 2: VOCODER & PHASE 07 ---
+\begin{table}[h]
+\caption{Vocoder copy-synthesis upper bound on 32 clean LibriTTS-R 16~kHz clips (clean UTMOS $4.230$; FFT $16{\leftrightarrow}24$\,kHz round-trip $\mathrm{LSD}=0.0116$\,dB) and Phase~07 noisy GSR extreme takeaway (600 val clips, Vocos 24~kHz).}
+\label{tab:vocoder_gsr}
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{lcccc}
+\toprule
+Vocoder / Diagnostic & UTM$\uparrow$ & PESQ$\uparrow$ & STOI$\uparrow$ & LSD$\downarrow$ \\
+\midrule
+Vocos 24~kHz (100 Mel, 18 dead) & 2.524 & 2.327 & \textbf{0.936} & \textbf{7.500} \\
+HiFi-GAN 16~kHz (pre-fix 80\,ms) & 4.024 & 2.890 & 0.177 & 19.424 \\
+\textbf{HiFi-GAN 16~kHz (post-fix)} & \textbf{4.023} & \textbf{3.030} & 0.895 & 8.633 \\
+\midrule
+\multicolumn{5}{l}{\emph{Phase 07 noisy GSR extreme (Vocos 24~kHz, 600 val clips):}} \\
+A~Full (\texttt{oracle}/\texttt{null}) & 1.34/1.34 & 1.09/1.08 & .588/.581 & 16.1/16.5 \\
+\multicolumn{5}{l}{\scriptsize Extreme WER: A~Full \texttt{oracle} $1.183$ vs.\ \texttt{null} $1.458$ vs.\ Wave-U-Net $2.339$.} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+% --- TABLE 3: VALIDATION MODEL SELECTION ---
+\begin{table*}[t]
+\caption{Validation model selection on \texttt{dev.clean} (\texttt{kaggle\_08} and \texttt{kaggle\_09}, fixed seed \texttt{20260829}). \emph{Top}: Method~A 12-epoch training convergence (8,192 clips, T4; raw \texttt{val\_loss} is not comparable across differently weighted objectives). \emph{Middle}: Method~A CFG sweep on 150 extreme \texttt{oracle} clips ($w=1.5$ frozen for test). \emph{Bottom}: Method~B Pure vs.\ Hybrid (\texttt{oracle}) on 400 validation clips (Hybrid frozen for test).}
+\label{tab:validation}
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} l l ccccc l}
+\toprule
+\multicolumn{8}{l}{\textbf{(a) Method~A Training Convergence} (12 epochs, 8,192 clips $\approx 5.5$\,h, 99.0\,min combined training / 1h\,42m wall-time)} \\
+\midrule
+Model & Loss Config & Params & Time & VRAM & \texttt{val\_loss} & CTC Track & Note \\
+\midrule
+A Audio-only & $w_{\text{mask}}=4.0$, $\lambda_{\text{CTC}}=0$ & 8.61M & 30.3\,m & 1.38\,G & 0.1351 & --- & No text \\
+A Text-naive & $w_{\text{mask}}=1.0$, $\lambda_{\text{CTC}}=0$ & 14.00M & 33.8\,m & 1.48\,G & 0.0634 & --- & Collapses to audio \\
+A Full & $w_{\text{mask}}=4.0$, $\lambda_{\text{CTC}}=0.25$ & 14.01M & 34.9\,m & 1.48\,G & 0.1666 & $2.381\!\to\!0.062$ & Anti-collapse + CFG \\
+\midrule
+\multicolumn{8}{l}{\textbf{(b) Method~A CFG Scale Sweep} (150 validation extreme clips, \texttt{oracle}, standard Whisper)} \\
+\midrule
+CFG $w$ & Role & WER$\downarrow$ & UTMOS$\uparrow$ & LSD$\downarrow$ & PESQ$\uparrow$ & STOI$\uparrow$ & Selection \\
+\midrule
+$0.0/1.0$ & Pure conditional ($v_{\text{cond}}$) & 0.3506 & 2.578 & 5.662 & 1.309 & 0.778 & Baseline \\
+$0.5$ & Under-guided (+ loop) & 0.9960 & 2.522 & 5.825 & 1.299 & 0.769 & Rejected \\
+\textbf{$1.5$} & \textbf{Balanced guidance} & 0.3126 & \textbf{2.584} & \textbf{5.638} & \textbf{1.311} & \textbf{0.780} & \textbf{Frozen (best 4/5)} \\
+$2.0$ & Strong ($-6.1$\,pp vs.\ $1.0$) & \textbf{0.2900} & 2.578 & 5.673 & 1.308 & 0.778 & Lowest WER \\
+\midrule
+\multicolumn{8}{l}{\textbf{(c) Method~B Pure vs.\ Hybrid Validation} (400 validation clips, \texttt{oracle}, 337M frozen F5-TTS)} \\
+\midrule
+Variant & Regimes & WER$\downarrow$ & UTMOS$\uparrow$ & LSD$\downarrow$ & PESQ$\uparrow$ & STOI$\uparrow$ & Selection \\
+\midrule
+F5 Pure & Mild/Med/Extr & \textbf{.0913}/.0965/.1005 & 3.41/3.23/3.07 & 1.43/2.69/5.01 & 2.47/2.03/1.54 & .966/.926/.856 & --- \\
+\textbf{F5 Hybrid} & \textbf{Mild/Med/Extr} & .0962/\textbf{.0959}/\textbf{.0999} & \textbf{3.56}/\textbf{3.33}/\textbf{3.13} & \textbf{1.43}/\textbf{2.68}/\textbf{4.94} & \textbf{2.81}/\textbf{2.16}/\textbf{1.59} & \textbf{.969}/\textbf{.929}/\textbf{.858} & \textbf{Frozen (14/15)} \\
+\bottomrule
+\end{tabular*}
+\end{center}
+\end{table*}
+
+% --- TABLE 4: DEFINITIVE MASTER TABLE ON TEST.CLEAN ---
+\begin{table*}[t]
+\caption{Definitive held-out \texttt{test.clean} results (\texttt{kaggle\_10}, 400 LibriTTS-R clips $\times$ 3 regimes $= 1{,}200$ observations/mode, fixed seed \texttt{20260829}, unified \texttt{GuardedWhisperTranscriber}). All systems preserve observed audio bit-exactly ($\mathrm{max\_error}=0$). Bold: best per column. Method~B is a large pretrained reference (337M, $\sim$100k\,h) hybridized with Wave-U-Net, not a data-matched peer of Method~A (14M, 5.5\,h).}
+\label{tab:master}
+\begin{center}
+\tiny
+\setlength{\tabcolsep}{1.6pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} ll ccccccc ccccccc ccccccc}
+\toprule
+& & \multicolumn{7}{c}{Mild (5--8\%, 40--80\,ms)} & \multicolumn{7}{c}{Medium (12--16\%, 80--160\,ms)} & \multicolumn{7}{c}{Extreme (22--32\%, 150--300\,ms)} \\
+\cmidrule(lr){3-9} \cmidrule(lr){10-16} \cmidrule(lr){17-23}
+Model & Mode & WER$\downarrow$ & CER$\downarrow$ & UTM$\uparrow$ & LSD$\downarrow$ & PESQ$\uparrow$ & STOI$\uparrow$ & SDR$\uparrow$ & WER$\downarrow$ & CER$\downarrow$ & UTM$\uparrow$ & LSD$\downarrow$ & PESQ$\uparrow$ & STOI$\uparrow$ & SDR$\uparrow$ & WER$\downarrow$ & CER$\downarrow$ & UTM$\uparrow$ & LSD$\downarrow$ & PESQ$\uparrow$ & STOI$\uparrow$ & SDR$\uparrow$ \\
+\midrule
+Wave-U-Net 05b & null & .1707 & .0956 & 3.477 & 1.738 & 2.330 & .951 & \textbf{13.76} & .2976 & .1859 & 3.217 & 3.788 & 1.768 & .867 & \textbf{8.61} & .4970 & .3531 & 2.863 & 8.117 & 1.311 & .706 & \textbf{3.82} \\
+A Audio-only (8.6M) & null & .1196 & .0624 & 3.455 & 1.269 & 2.416 & .962 & 9.72 & .2408 & .1479 & 3.111 & 2.792 & 1.791 & .901 & 5.16 & .5333 & .3508 & 2.637 & 5.974 & 1.300 & .763 & 0.04 \\
+\midrule
+A Text-naive (14M) & oracle & .1193 & .0637 & 3.466 & 1.279 & 2.395 & .962 & 9.67 & .2466 & .1470 & 3.097 & 2.815 & 1.775 & .901 & 5.12 & .5378 & .3662 & 2.621 & 6.054 & 1.291 & .759 & 0.00 \\
+A Text-naive (14M) & null & .1167 & .0609 & 3.462 & 1.278 & 2.392 & .962 & 9.65 & .2437 & .1451 & 3.104 & 2.816 & 1.775 & .900 & 5.15 & .5292 & .3590 & 2.635 & 6.075 & 1.287 & .758 & 0.01 \\
+A Text-naive (14M) & shuf & .1196 & .0630 & 3.462 & 1.279 & 2.393 & .962 & 9.67 & .2466 & .1477 & 3.098 & 2.824 & 1.772 & .900 & 5.11 & .5368 & .3694 & 2.631 & 6.069 & 1.291 & .758 & 0.00 \\
+\midrule
+A Full (14M) & oracle & .1107 & .0581 & 3.356 & \textbf{1.267} & 2.337 & .958 & 9.56 & .1640 & .0904 & 3.027 & \textbf{2.670} & 1.790 & .902 & 4.97 & .3113 & .1888 & 2.629 & 5.560 & 1.315 & .780 & -0.06 \\
+A Full (14M) & asr & .1231 & .0660 & 3.356 & 1.274 & 2.330 & .958 & 9.58 & .2105 & .1229 & 3.015 & 2.782 & 1.764 & .897 & 4.98 & .4555 & .3034 & 2.562 & 6.071 & 1.283 & .757 & -0.10 \\
+A Full (14M) & null & .1254 & .0676 & 3.370 & 1.298 & 2.345 & .959 & 9.62 & .2472 & .1517 & 3.000 & 2.871 & 1.734 & .895 & 5.07 & .5356 & .3557 & 2.522 & 6.108 & 1.279 & .756 & -0.04 \\
+A Full (14M) & shuf & .1295 & .0669 & 3.315 & 1.326 & 2.269 & .956 & 9.50 & .2782 & .1720 & 2.943 & 3.046 & 1.666 & .886 & 5.04 & .5652 & .3879 & 2.489 & 6.447 & 1.253 & .739 & -0.05 \\
+\midrule
+B Hybrid (337M) & oracle & \textbf{.1053} & \textbf{.0530} & \textbf{3.544} & 1.392 & \textbf{2.801} & \textbf{.968} & 13.19 & \textbf{.1081} & \textbf{.0566} & \textbf{3.331} & 2.676 & \textbf{2.155} & \textbf{.932} & 7.16 & \textbf{.1053} & \textbf{.0520} & \textbf{3.127} & \textbf{4.976} & \textbf{1.564} & \textbf{.854} & 1.84 \\
+B Hybrid (337M) & asr & .1136 & .0575 & 3.542 & 1.397 & 2.775 & .968 & 13.18 & .1955 & .1128 & 3.311 & 2.847 & 2.068 & .921 & 7.21 & .4112 & .2708 & 3.064 & 5.948 & 1.404 & .795 & 1.99 \\
+B Hybrid (337M) & null & .1308 & .0714 & 3.454 & 1.529 & 2.574 & .962 & 13.01 & .2928 & .1762 & 3.138 & 3.262 & 1.825 & .898 & 7.16 & .5662 & .3816 & 2.823 & 6.354 & 1.322 & .769 & 1.84 \\
+B Hybrid (337M) & shuf & .1362 & .0727 & 3.531 & 1.509 & 2.614 & .962 & 13.17 & .2944 & .1854 & 3.270 & 3.232 & 1.839 & .897 & 7.24 & .5850 & .3915 & 2.963 & 6.396 & 1.323 & .765 & 1.98 \\
+\bottomrule
+\end{tabular*}
+\end{center}
+\end{table*}
+
+% --- TABLE 5: PAIRED BOOTSTRAP 95% CIs (STACKED CLEANLY, 0 OVERFULL) ---
+\begin{table*}[t]
+\caption{Clip-level paired percentile bootstrap 95\% confidence intervals on frozen \texttt{test.clean} (5,000 resamples, $\Delta = \text{comparison} - \text{reference}$ in percentage points; positive values favor the reference). All 18/18 within-model intervals (both WER and CER) and 14/15 cross-model WER intervals exclude zero.}
+\label{tab:bootstrap}
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} ll ccc}
+\toprule
+Reference & Comparison & Mild [95\% CI] & Medium [95\% CI] & Extreme [95\% CI] \\
+\midrule
+\multicolumn{5}{l}{\textbf{(a) Within-Model $\Delta$WER (pp)} --- 18/18 nominal 95\% CIs exclude zero} \\
+\midrule
+A Full (\texttt{oracle}) & A Full (\texttt{null}) & $+1.47$ $[+0.64, +2.33]$ & $+8.33$ $[+6.85, +9.78]$ & $\mathbf{+22.42}$ $[+20.03, +24.87]$ \\
+A Full (\texttt{oracle}) & A Full (\texttt{shuffled}) & $+1.88$ $[+1.01, +2.84]$ & $+11.42$ $[+9.48, +13.34]$ & $\mathbf{+25.39}$ $[+22.87, +27.95]$ \\
+A Full (\texttt{oracle}) & A Full (\texttt{noisy\_asr}) & $+1.24$ $[+0.44, +2.33]$ & $+4.66$ $[+3.37, +5.96]$ & $+14.42$ $[+12.18, +16.81]$ \\
+B Hybrid (\texttt{oracle}) & B Hybrid (\texttt{null}) & $+2.55$ $[+1.77, +3.38]$ & $+18.47$ $[+16.52, +20.54]$ & $\mathbf{+46.09}$ $[+43.83, +48.39]$ \\
+B Hybrid (\texttt{oracle}) & B Hybrid (\texttt{shuffled}) & $+3.09$ $[+2.18, +4.09]$ & $+18.63$ $[+16.77, +20.63]$ & $\mathbf{+47.97}$ $[+45.68, +50.34]$ \\
+B Hybrid (\texttt{oracle}) & B Hybrid (\texttt{noisy\_asr}) & $+0.83$ $[+0.29, +1.40]$ & $+8.74$ $[+7.39, +10.17]$ & $+30.59$ $[+28.64, +32.64]$ \\
+\midrule
+\multicolumn{5}{l}{\textbf{(b) Within-Model $\Delta$CER (pp)} --- 18/18 nominal 95\% CIs exclude zero} \\
+\midrule
+A Full (\texttt{oracle}) & A Full (\texttt{null} / \texttt{shuf} / \texttt{asr}) & $+0.95 / {+}0.88 / {+}0.80$ & $+6.13 / {+}8.16 / {+}3.26$ & $+16.69 / {+}19.90 / {+}11.46$ \\
+B Hybrid (\texttt{oracle}) & B Hybrid (\texttt{null} / \texttt{shuf} / \texttt{asr}) & $+1.84 / {+}1.97 / {+}0.45$ & $+11.96 / {+}12.88 / {+}5.62$ & $+32.96 / {+}33.95 / {+}21.88$ \\
+\midrule
+\multicolumn{5}{l}{\textbf{(c) Cross-Model $\Delta$WER (pp)} --- 14/15 exclude zero; mild B vs.\ A unresolved (CER CI $[+0.02,+0.99]$)} \\
+\midrule
+A Full (\texttt{oracle}) & Wave-U-Net 05b (\texttt{null}) & $+6.00$ $[+4.74, +7.33]$ & $+13.37$ $[+11.49, +15.34]$ & $+18.56$ $[+16.14, +21.07]$ \\
+A Full (\texttt{oracle}) & A Audio-only (\texttt{null}) & $+0.89$ $[+0.06, +1.78]$ & $+7.69$ $[+6.25, +9.16]$ & $+22.20$ $[+19.69, +24.72]$ \\
+B Hybrid (\texttt{oracle}) & A Full (\texttt{oracle}) & $+0.54$ $[-0.26, +1.36]$ & $+5.58$ $[+4.20, +7.07]$ & $+20.61$ $[+18.60, +22.67]$ \\
+B Hybrid (\texttt{oracle}) & A Audio-only (\texttt{null}) & $+1.44$ $[+0.61, +2.32]$ & $+13.27$ $[+11.67, +14.94]$ & $+42.81$ $[+40.40, +45.11]$ \\
+B Hybrid (\texttt{oracle}) & Wave-U-Net 05b (\texttt{null}) & $+6.54$ $[+5.38, +7.77]$ & $+18.95$ $[+17.09, +20.86]$ & $+39.17$ $[+37.16, +41.26]$ \\
+\bottomrule
+\end{tabular*}
+\end{center}
+\end{table*}
+
+% --- FIGURE 2: CAUSAL ORDERING & MODALITY COLLAPSE BAR CHART ---
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  width=0.96\textwidth,
+  height=4.7cm,
+  bar width=7.2pt,
+  ylabel={WER $\downarrow$ (lower is better)},
+  ylabel style={font=\footnotesize},
+  symbolic x coords={Mild A-Naive,Mild A-Full,Mild B-Hyb,Med A-Naive,Med A-Full,Med B-Hyb,Extr A-Naive,Extr A-Full,Extr B-Hyb},
+  xtick=data,
+  xticklabels={
+    {Mild\\[-2pt]A-Naive},{Mild\\[-2pt]A-Full},{Mild\\[-2pt]B-Hyb},
+    {Medium\\[-2pt]A-Naive},{Medium\\[-2pt]A-Full},{Medium\\[-2pt]B-Hyb},
+    {Extreme\\[-2pt]A-Naive},{Extreme\\[-2pt]A-Full},{Extreme\\[-2pt]B-Hyb}
+  },
+  xticklabel style={font=\scriptsize, align=center},
+  yticklabel style={font=\scriptsize},
+  ymin=0, ymax=0.66,
+  ymajorgrids=true,
+  grid style={dashed, gray!30},
+  legend style={
+    font=\scriptsize,
+    at={(0.02,0.97)},
+    anchor=north west,
+    legend columns=4,
+    fill=white,
+    draw=gray!40,
+    column sep=6pt
+  },
+  enlarge x limits=0.07
+]
+\addplot[fill=cTeal!85, draw=cTeal] coordinates {
+  (Mild A-Naive,0.1193) (Mild A-Full,0.1107) (Mild B-Hyb,0.1053)
+  (Med A-Naive,0.2466)  (Med A-Full,0.1640)  (Med B-Hyb,0.1081)
+  (Extr A-Naive,0.5378) (Extr A-Full,0.3113) (Extr B-Hyb,0.1053)
+};
+\addlegendentry{\texttt{oracle}}
+
+\addplot[fill=cBlue!75, draw=cBlue] coordinates {
+  (Mild A-Full,0.1231) (Mild B-Hyb,0.1136)
+  (Med A-Full,0.2105)  (Med B-Hyb,0.1955)
+  (Extr A-Full,0.4555) (Extr B-Hyb,0.4112)
+};
+\addlegendentry{\texttt{noisy\_asr}}
+
+\addplot[fill=cOrange!80, draw=cOrange] coordinates {
+  (Mild A-Naive,0.1167) (Mild A-Full,0.1254) (Mild B-Hyb,0.1308)
+  (Med A-Naive,0.2437)  (Med A-Full,0.2472)  (Med B-Hyb,0.2928)
+  (Extr A-Naive,0.5292) (Extr A-Full,0.5356) (Extr B-Hyb,0.5662)
+};
+\addlegendentry{\texttt{null}}
+
+\addplot[fill=cRed!80, draw=cRed] coordinates {
+  (Mild A-Naive,0.1196) (Mild A-Full,0.1295) (Mild B-Hyb,0.1362)
+  (Med A-Naive,0.2466)  (Med A-Full,0.2782)  (Med B-Hyb,0.2944)
+  (Extr A-Naive,0.5368) (Extr A-Full,0.5652) (Extr B-Hyb,0.5850)
+};
+\addlegendentry{\texttt{shuffled}}
+\end{axis}
+\end{tikzpicture}
+\vskip -0.08in
+\caption{Causal conditioning verification across all three regimes on frozen \texttt{test.clean}. \texttt{A Text-naive} exhibits flat bars across \texttt{oracle}/\texttt{null}/\texttt{shuffled} (complete modality collapse; \texttt{noisy\_asr} not evaluated on the collapsed control), whereas both \texttt{A Full} and \texttt{B Hybrid} strictly follow $\texttt{oracle} < \texttt{noisy\_asr} < \texttt{null} < \texttt{shuffled}$ in every regime.}
+\label{fig:causal_bars}
+\end{figure*}
+
+% --- FIGURE 3: BOOTSTRAP CI FOREST + WER VS UTMOS SCATTER ---
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.50\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.98\linewidth,
+  height=5.3cm,
+  xlabel={$\Delta$WER reduction in pp (95\% CI)},
+  xlabel style={font=\scriptsize},
+  xmin=-2, xmax=54,
+  ymin=0.3, ymax=12.7,
+  ytick={1,2,3,4,5,6,7,8,9,10,11,12},
+  yticklabels={
+    {B: shuf (Ext)},{B: null (Ext)},{B: asr (Ext)},
+    {B: shuf (Med)},{B: null (Med)},{B: asr (Med)},
+    {A: shuf (Ext)},{A: null (Ext)},{A: asr (Ext)},
+    {A: shuf (Med)},{A: null (Med)},{A: asr (Med)}
+  },
+  yticklabel style={font=\tiny},
+  xticklabel style={font=\scriptsize},
+  xmajorgrids=true,
+  grid style={dashed, gray!30},
+  title={Paired Bootstrap 95\% CI (Med \& Extr)},
+  title style={font=\scriptsize\bfseries, yshift=-3pt}
+]
+\addplot[black, dashed, line width=0.7pt] coordinates {(0,0) (0,13)};
+
+\addplot[only marks, mark=*, mark size=1.6pt, color=cTeal,
+  error bars/.cd, x dir=both, x explicit, error bar style={line width=1.1pt, color=cTeal}]
+  coordinates {
+    (47.97,1) +- (2.29,2.37)
+    (46.09,2) +- (2.26,2.30)
+    (30.59,3) +- (1.95,2.05)
+    (18.63,4) +- (1.86,2.00)
+    (18.47,5) +- (1.95,2.07)
+    (8.74,6)  +- (1.35,1.43)
+  };
+\addplot[only marks, mark=square*, mark size=1.6pt, color=cBlue,
+  error bars/.cd, x dir=both, x explicit, error bar style={line width=1.1pt, color=cBlue}]
+  coordinates {
+    (25.39,7) +- (2.52,2.56)
+    (22.42,8) +- (2.39,2.45)
+    (14.42,9) +- (2.24,2.39)
+    (11.42,10) +- (1.94,1.92)
+    (8.33,11)  +- (1.48,1.45)
+    (4.66,12)  +- (1.29,1.30)
+  };
+\end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.98\linewidth,
+  height=5.3cm,
+  xlabel={WER $\downarrow$ (Extreme regime)},
+  ylabel={UTMOS $\uparrow$},
+  xlabel style={font=\scriptsize},
+  ylabel style={font=\scriptsize, yshift=-3pt},
+  xmin=0.04, xmax=0.65,
+  ymin=2.36, ymax=3.30,
+  grid=major,
+  grid style={dashed, gray!30},
+  xticklabel style={font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  title={Extreme WER vs.\ UTMOS Failure-Mode Map},
+  title style={font=\scriptsize\bfseries, yshift=-3pt}
+]
+\fill[cTeal!10] (axis cs:0.04,2.98) rectangle (axis cs:0.24,3.30);
+\node[font=\tiny\bfseries, text=cTeal] at (axis cs:0.14,3.24) {Ideal Zone};
+\fill[cRed!8] (axis cs:0.49,2.76) rectangle (axis cs:0.65,3.12);
+\node[font=\tiny\bfseries, text=cRed, align=center] at (axis cs:0.57,3.07) {Fluent\\[-2pt]Hallucination};
+\fill[cBlue!8] (axis cs:0.23,2.38) rectangle (axis cs:0.41,2.73);
+\node[font=\tiny\bfseries, text=cBlue, align=center] at (axis cs:0.32,2.45) {Mel Over-\\[-2pt]Smoothing};
+
+\addplot[only marks, mark=pentagon*, mark size=2.4pt, color=cTeal] coordinates {(0.1053,3.127)};
+\node[font=\tiny, anchor=west] at (axis cs:0.115,3.127) {B (oracle)};
+
+\addplot[only marks, mark=pentagon*, mark size=2.1pt, color=cTeal!70] coordinates {(0.4112,3.064)};
+\node[font=\tiny, anchor=south] at (axis cs:0.4112,3.08) {B (asr)};
+
+\addplot[only marks, mark=x, mark size=2.5pt, color=cRed, line width=1pt] coordinates {(0.5662,2.823) (0.5850,2.963)};
+\node[font=\tiny, anchor=north] at (axis cs:0.5662,2.815) {B (null)};
+\node[font=\tiny, anchor=east] at (axis cs:0.575,2.963) {B (shuf)};
+
+\addplot[only marks, mark=*, mark size=2.3pt, color=cBlue] coordinates {(0.3113,2.629)};
+\node[font=\tiny, anchor=south] at (axis cs:0.3113,2.645) {A Full (oracle)};
+
+\addplot[only marks, mark=*, mark size=1.9pt, color=cBlue!65] coordinates {(0.4555,2.562) (0.5356,2.522) (0.5652,2.489)};
+\node[font=\tiny, anchor=north east] at (axis cs:0.465,2.555) {A (asr)};
+\node[font=\tiny, anchor=north] at (axis cs:0.515,2.515) {A (null)};
+\node[font=\tiny, anchor=north] at (axis cs:0.585,2.475) {A (shuf)};
+
+\addplot[only marks, mark=square*, mark size=2.0pt, color=cSlate] coordinates {(0.4970,2.863)};
+\node[font=\tiny, anchor=east] at (axis cs:0.488,2.863) {Wave-U-Net};
+
+\addplot[only marks, mark=triangle*, mark size=2.1pt, color=cOrange] coordinates {(0.5333,2.637) (0.5378,2.621)};
+\node[font=\tiny, anchor=south] at (axis cs:0.535,2.655) {A-Aud / Naive};
+\end{axis}
+\end{tikzpicture}
+\end{minipage}
+\vskip -0.06in
+\caption{\emph{Left}: Paired bootstrap 95\% CIs for within-model $\Delta$WER on medium and extreme gaps (all 6 mild intervals also exclude zero, Table~\ref{tab:bootstrap}). \emph{Right}: Extreme WER vs.\ UTMOS map contrasting Mel over-smoothing (\texttt{A Full}) vs.\ fluent hallucinations (\texttt{B Hybrid null/shuffled}).}
+\label{fig:ci_tradeoff}
+\end{figure*}
+
+% --- FIGURE 4: VOCODER DIAGNOSTICS + CFG SWEEP ---
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  width=0.98\linewidth,
+  height=4.4cm,
+  bar width=10pt,
+  symbolic x coords={UTMOS (/5),PESQ (/4.5),STOI},
+  xtick=data,
+  xticklabel style={font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  ymin=0, ymax=1.22,
+  ytick={0,0.25,0.5,0.75,1.0},
+  ylabel={Normalized Score $\uparrow$},
+  ylabel style={font=\scriptsize, yshift=-3pt},
+  ymajorgrids=true,
+  grid style={dashed, gray!30},
+  legend style={
+    font=\tiny,
+    at={(0.5,1.02)},
+    anchor=south,
+    legend columns=3,
+    draw=gray!40
+  },
+  enlarge x limits=0.25,
+  nodes near coords,
+  nodes near coords style={font=\tiny, rotate=90, anchor=west},
+  point meta=explicit symbolic
+]
+\addplot[fill=cOrange!80, draw=cOrange] coordinates {
+  (UTMOS (/5),0.5048) [2.52]
+  (PESQ (/4.5),0.5171) [2.33]
+  (STOI,0.936) [0.94]
+};
+\addlegendentry{Vocos 24k}
+
+\addplot[fill=cRed!75, draw=cRed] coordinates {
+  (UTMOS (/5),0.8048) [4.02]
+  (PESQ (/4.5),0.6422) [2.89]
+  (STOI,0.177) [0.18]
+};
+\addlegendentry{HiFi-GAN pre-fix}
+
+\addplot[fill=cTeal!85, draw=cTeal] coordinates {
+  (UTMOS (/5),0.8046) [4.02]
+  (PESQ (/4.5),0.6733) [3.03]
+  (STOI,0.895) [0.90]
+};
+\addlegendentry{HiFi-GAN post-fix}
+\end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.90\linewidth,
+  height=4.4cm,
+  xlabel={CFG Scale $w$ (150 val extreme clips, \texttt{oracle})},
+  ylabel={WER $\downarrow$},
+  xlabel style={font=\scriptsize},
+  ylabel style={font=\scriptsize, color=cBlue, yshift=-3pt},
+  axis y line*=left,
+  xtick={0.5,1.0,1.5,2.0},
+  xticklabels={$0.5$,$1.0$,$\mathbf{1.5}$,$2.0$},
+  xticklabel style={font=\scriptsize},
+  yticklabel style={font=\scriptsize, color=cBlue},
+  ymin=0.18, ymax=1.10,
+  xmin=0.35, xmax=2.15,
+  grid=major,
+  grid style={dashed, gray!30}
+]
+\addplot[color=cBlue, line width=1.2pt, mark=*, mark size=1.8pt]
+  coordinates {(0.5,0.9960) (1.0,0.3506) (1.5,0.3126) (2.0,0.2900)};
+\node[font=\tiny, color=cBlue, anchor=west] at (axis cs:0.55,0.99) {0.996 (loop)};
+\node[font=\tiny, color=cBlue, anchor=south west] at (axis cs:1.0,0.37) {0.351};
+\node[font=\tiny\bfseries, color=cBlue, anchor=south] at (axis cs:1.5,0.335) {0.313};
+\node[font=\tiny, color=cBlue, anchor=south] at (axis cs:2.0,0.315) {0.290};
+\end{axis}
+\begin{axis}[
+  width=0.90\linewidth,
+  height=4.4cm,
+  axis y line*=right,
+  axis x line=none,
+  ylabel={UTMOS $\uparrow$},
+  ylabel style={font=\scriptsize, color=cTeal, yshift=3pt},
+  yticklabel style={font=\scriptsize, color=cTeal},
+  ymin=2.50, ymax=2.61,
+  xmin=0.35, xmax=2.15
+]
+\addplot[color=cTeal, dashed, line width=1.1pt, mark=diamond*, mark size=1.9pt]
+  coordinates {(0.5,2.522) (1.0,2.578) (1.5,2.584) (2.0,2.578)};
+\node[font=\tiny\bfseries, color=cTeal, anchor=south] at (axis cs:1.5,2.586) {2.584 (peak)};
+\end{axis}
+\end{tikzpicture}
+\end{minipage}
+\vskip -0.06in
+\caption{\emph{Left}: Copy-synthesis diagnostics (32 clean clips); cropping SpeechBrain's 80\,ms padding raises HiFi-GAN STOI from $0.177 \to 0.895$ while adding $+1.50$ UTMOS over Vocos 24~kHz. \emph{Right}: Method~A validation CFG sweep showing why $w=1.5$ was frozen for test (best UTMOS, LSD, PESQ, and STOI).}
+\label{fig:vocoder_cfg}
+\end{figure*}
 
 \end{document}
