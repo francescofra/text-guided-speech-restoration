@@ -98,17 +98,24 @@ def _validate_asr_record(
 def aggregate_error_rates(records: Sequence[dict[str, object]]) -> dict[str, float | int]:
     if not records:
         raise ValueError("Cannot aggregate empty ASR records")
-    seen_ids: set[str] = set()
+    seen_keys: set[tuple[str, str | None]] = set()
     word_errors = 0
     reference_words = 0
     character_errors = 0
     reference_characters = 0
     for record in records:
         rec_id = str(record["id"]) if "id" in record and record["id"] is not None else None
+        rec_scope: str | None = None
+        if "regime" in record and record["regime"] is not None:
+            rec_scope = str(record["regime"])
+        elif "severity" in record and record["severity"] is not None:
+            rec_scope = str(record["severity"])
         if rec_id is not None:
-            if rec_id in seen_ids:
-                raise ValueError(f"Duplicate ID {rec_id!r} found in ASR records")
-            seen_ids.add(rec_id)
+            key = (rec_id, rec_scope)
+            if key in seen_keys:
+                scope_msg = f" in regime {rec_scope!r}" if rec_scope is not None else ""
+                raise ValueError(f"Duplicate ID {rec_id!r}{scope_msg} found in ASR records")
+            seen_keys.add(key)
         we, rw, ce, rc = _validate_asr_record(record, record_id=rec_id)
         word_errors += we
         reference_words += rw

@@ -185,6 +185,11 @@ class EnglishPhonemizer:
             raise ValueError(f"Unsupported phonemizer backend: {backend!r}")
         self.backend = "fallback"
 
+    @property
+    def backend_version(self) -> str:
+        """Return a version tag distinguishing both vocabulary and active G2P backend."""
+        return f"{self.vocabulary.version}:{self.backend}"
+
     def text_to_phoneme_string(self, text: str) -> str:
         """Convert normalized English text into whitespace-separated phoneme tokens."""
         cleaned = text.strip()
@@ -193,13 +198,14 @@ class EnglishPhonemizer:
         if self.backend == "g2p_en" and self._g2p is not None:
             raw_tokens = self._g2p(cleaned)
             phones: list[str] = []
-            for token in raw_tokens:
-                token = str(token).strip()
-                if not token:
-                    continue
-                if token == " ":
+            for raw_token in raw_tokens:
+                raw_str = str(raw_token)
+                if raw_str and raw_str.isspace():
                     if phones and phones[-1] != "<wb>":
                         phones.append("<wb>")
+                    continue
+                token = raw_str.strip()
+                if not token:
                     continue
                 stripped = _STRESS_RE.sub("", token.upper())
                 if stripped in ARPABET_PHONES:

@@ -173,22 +173,23 @@ class VocosMelExtractor(nn.Module):
     def extract_raw(self, waveform_24k: torch.Tensor) -> torch.Tensor:
         """Return unnormalized Vocos-scale Log-Mel ``[B, n_mels, T_mel]``."""
         work = waveform_24k.float()
-        if self._vocos_extractor is not None:
-            with torch.no_grad():
-                return self._vocos_extractor(work).float()
-        spec = torch.stft(
-            work,
-            n_fft=self.n_fft,
-            hop_length=self.hop_length,
-            win_length=self.n_fft,
-            window=self.window.to(device=work.device, dtype=torch.float32),
-            center=True,
-            pad_mode="reflect",
-            return_complex=True,
-        )
-        mag = spec.abs()
-        mel = torch.matmul(self.mel_basis.to(device=work.device, dtype=torch.float32), mag)
-        return torch.log(mel.clamp_min(1e-7))
+        with torch.amp.autocast(device_type=work.device.type, enabled=False):
+            if self._vocos_extractor is not None:
+                with torch.no_grad():
+                    return self._vocos_extractor(work).float()
+            spec = torch.stft(
+                work,
+                n_fft=self.n_fft,
+                hop_length=self.hop_length,
+                win_length=self.n_fft,
+                window=self.window.to(device=work.device, dtype=torch.float32),
+                center=True,
+                pad_mode="reflect",
+                return_complex=True,
+            )
+            mag = spec.abs()
+            mel = torch.matmul(self.mel_basis.to(device=work.device, dtype=torch.float32), mag)
+            return torch.log(mel.clamp_min(1e-7))
 
     def normalize(self, mel: torch.Tensor) -> torch.Tensor:
         return (mel - self.mel_mean) / self.mel_std
@@ -288,20 +289,21 @@ class HiFiGAN16kMelExtractor(nn.Module):
     def extract_raw(self, waveform_16k: torch.Tensor) -> torch.Tensor:
         """Return unnormalized SpeechBrain HiFi-GAN Log-Mel ``[B, 80, T_mel]``."""
         work = waveform_16k.float()
-        pad_mode = "reflect" if work.shape[-1] > self.pad else "replicate"
-        padded = F.pad(work.unsqueeze(1), (self.pad, self.pad), mode=pad_mode).squeeze(1)
-        spec = torch.stft(
-            padded,
-            n_fft=self.n_fft,
-            hop_length=self.hop_length,
-            win_length=self.n_fft,
-            window=self.window.to(device=work.device, dtype=torch.float32),
-            center=False,
-            return_complex=True,
-        )
-        mag = torch.sqrt(spec.real.square() + spec.imag.square() + 1e-9)
-        mel = torch.matmul(self.mel_basis.to(device=work.device, dtype=torch.float32), mag)
-        return torch.log(mel.clamp_min(1e-5))
+        with torch.amp.autocast(device_type=work.device.type, enabled=False):
+            pad_mode = "reflect" if work.shape[-1] > self.pad else "replicate"
+            padded = F.pad(work.unsqueeze(1), (self.pad, self.pad), mode=pad_mode).squeeze(1)
+            spec = torch.stft(
+                padded,
+                n_fft=self.n_fft,
+                hop_length=self.hop_length,
+                win_length=self.n_fft,
+                window=self.window.to(device=work.device, dtype=torch.float32),
+                center=False,
+                return_complex=True,
+            )
+            mag = torch.sqrt(spec.real.square() + spec.imag.square() + 1e-9)
+            mel = torch.matmul(self.mel_basis.to(device=work.device, dtype=torch.float32), mag)
+            return torch.log(mel.clamp_min(1e-5))
 
     def normalize(self, mel: torch.Tensor) -> torch.Tensor:
         return (mel - self.mel_mean) / self.mel_std
@@ -515,6 +517,10 @@ class MiniFlowSE(nn.Module):
             )
         else:
             raise ValueError(f"Unsupported vocoder_type: {config.vocoder_type!r}")
+        if config.prediction_type not in ("x1", "velocity"):
+            raise ValueError(
+                f"Unsupported prediction_type: {config.prediction_type!r}; expected 'x1' or 'velocity'"
+            )
 
         # Learnable tokens replacing time-masked frames in conditioning
         self.mask_mel_token = nn.Parameter(torch.zeros(1, config.n_mels, 1))
@@ -664,12 +670,17 @@ class MiniFlowSE(nn.Module):
             )
             hidden_states = getattr(outputs, "hidden_states", None)
             if hidden_states is not None and self.ssl_layer_weights is not None:
-                stacked = torch.stack(list(hidden_states), dim=0)  # [L, B, T_ssl, D]
-                num_l = stacked.shape[0]
-                weights = F.softmax(self.ssl_layer_weights[:num_l], dim=0).view(num_l, 1, 1, 1)
-                feat = (stacked * weights.to(stacked.dtype)).sum(dim=0)
+                stacked = torch.stack(list(hidden_states), dim=0).detach()  # [L, B, T_ssl, D]
             else:
-                feat = outputs.last_hidden_state
+                stacked = None
+                last_hidden = outputs.last_hidden_state.detach()
+
+        if stacked is not None and self.ssl_layer_weights is not None:
+            num_l = stacked.shape[0]
+            weights = F.softmax(self.ssl_layer_weights[:num_l], dim=0).view(num_l, 1, 1, 1)
+            feat = (stacked.to(weights.dtype) * weights).sum(dim=0)
+        else:
+            feat = last_hidden
 
         feat = self.ssl_proj(self.ssl_norm(feat.to(self.ssl_proj.weight.dtype)))  # [B, T_ssl, C]
         feat = feat.transpose(1, 2)  # [B, C, T_ssl]
@@ -1038,13 +1049,13 @@ class MiniFlowSE(nn.Module):
         )
         assert mel_clean is not None
 
-        # Anti-collapse audio time-masking on conditioning during training (also zeroes WavLM input)
+        # Anti-collapse audio time-masking on conditioning during training (zeroes waveform for both Mel & WavLM)
         cond_observed = frame_observed & valid_frames
-        ssl_input_wav = degraded_waveform
+        cond_wav = degraded_waveform
         if self.training and self.config.audio_time_mask_prob > 0.0:
             extra_mask = self._sample_anti_collapse_time_mask(valid_frames)
             cond_observed = cond_observed & (~extra_mask)
-            if self.config.use_wavlm and bool(extra_mask.any()):
+            if bool(extra_mask.any()):
                 wav_keep = (
                     F.interpolate(
                         (~extra_mask).float().unsqueeze(1),
@@ -1054,12 +1065,15 @@ class MiniFlowSE(nn.Module):
                     .squeeze(1)
                     .bool()
                 )
-                ssl_input_wav = torch.where(
+                cond_wav = torch.where(
                     wav_keep, degraded_waveform, torch.zeros_like(degraded_waveform)
+                )
+                mel_degraded, _, _, _ = self._prepare_mel_and_masks(
+                    cond_wav, time_observed, valid_samples, clean_16k=None
                 )
 
         ssl_cond = self._extract_ssl_features(
-            ssl_input_wav, valid_samples, mel_degraded.shape[-1]
+            cond_wav, valid_samples, mel_degraded.shape[-1]
         )
 
         # Anti-collapse text dropout enabling CFG
@@ -1290,6 +1304,7 @@ class MiniFlowSE(nn.Module):
             else:
                 x = x + dt * v0
 
+        x = x * valid_frames.to(x.dtype).unsqueeze(1)
         return x, mel_degraded, cond_observed, valid_frames
 
     @torch.no_grad()

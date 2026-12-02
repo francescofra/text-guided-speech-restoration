@@ -13,7 +13,7 @@ def build_training_code_archive(
 ) -> tuple[Path, str]:
     """Package ``src/speech_restore`` and ``configs`` into a deterministic ZIP archive."""
     if output_path is None:
-        output_path = repo_root / "artifacts" / "projectdl_training_code.zip"
+        output_path = repo_root / "artifacts" / "projectdl_training_code_latest.zip"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     src_root = repo_root / "src" / "speech_restore"

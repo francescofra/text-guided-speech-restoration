@@ -20,7 +20,7 @@ Research project on offline **text-guided multimodal speech inpainting** at **16
 - [x] **Method A training + ablations + CFG sweep** ([`notebooks/kaggle_08_inpainting_16k_hifigan_ablation.ipynb`](notebooks/kaggle_08_inpainting_16k_hifigan_ablation.ipynb), 8,192 clips × 12 epochs, 400 val clips): empirical demonstration of *modality collapse* (`ablation_2`) and causal resolution (`ablation_3`).
 - [x] **Method B benchmark `Pure` vs. `Hybrid`** ([`notebooks/kaggle_09_method_b_f5tts_inpainting_16k.ipynb`](notebooks/kaggle_09_method_b_f5tts_inpainting_16k.ipynb), 400 val clips): selection of `Hybrid` on validation.
 - [x] **Final held-out `test.clean` freeze** ([`notebooks/kaggle_10_final_test_freeze.ipynb`](notebooks/kaggle_10_final_test_freeze.ipynb), opened **once** on 400 clips × 3 regimes = 1,200 observations/mode with unified `GuardedWhisperTranscriber`).
-- [x] **Local test suite & GitHub Actions CI:** `83` passing unit tests (`pytest`, 0 warnings), clean lint (`ruff`), CI workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), and post-freeze audit hardening ([`tests/test_audit_hardening.py`](tests/test_audit_hardening.py), [`artifacts/PROVENANCE.md`](artifacts/PROVENANCE.md)).
+- [x] **Local test suite & GitHub Actions CI:** `93` passing unit tests (`pytest`, 0 warnings), clean lint (`ruff`), CI workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), and post-freeze audit hardening ([`tests/test_audit_hardening.py`](tests/test_audit_hardening.py), [`artifacts/PROVENANCE.md`](artifacts/PROVENANCE.md)).
 
 ---
 
@@ -44,7 +44,7 @@ Final evaluation with `GuardedWhisperTranscriber(max_new_tokens=96, no_repeat_ng
 
 ### Key Statistical Takeaways (Clip-Level Paired Percentile Bootstrap, 5,000 resamples, nominal 95% CIs)
 - **Strict point ordering `oracle < noisy_asr < null < shuffled`** across all 3 regimes for both multimodal systems, with **18/18 nominal 95% CIs for `oracle` vs. non-oracle modes excluding zero** (without multiplicity or speaker-cluster correction).
-- **`Method A Full (14M)` outperforms `Wave-U-Net` and `Method A Audio-only`** across all 3 regimes with 95% CIs excluding zero (`-22.2%` abs WER vs. Audio-only on `extreme`, CI `[19.7%, 24.7%]`).
+- **`Method A Full (oracle, 14M)` outperforms `Wave-U-Net` and `Method A Audio-only` in WER** across all 3 regimes with 95% CIs excluding zero (`-22.2 pp` WER vs. Audio-only on `extreme`, CI `[19.7, 24.7]`; note UTMOS/PESQ trade-offs on `mild` are documented in `docs/REPORT_DATA_AND_METRICS.md`).
 - **`mild` regime (`Method A Full` 14M vs. `Method B Hybrid` 337M):** the WER difference is not resolved by the 95% CI (`ΔWER = +0.54%`, CI `[-0.26%, +1.36%]`), whereas CER (`CI [0.02%, 0.99%]`) and UTMOS/PESQ/STOI favor Method B and `Method A Full` leads in LSD (`1.267` vs. `1.392` dB).
 - **Text-free (`null`) advantage of compact `Method A Audio-only (8.6M)`:** outperforms `Method B Hybrid (null)` in WER and LSD across every regime (`WER 0.1196/0.2408/0.5333` vs. `0.1308/0.2928/0.5662`).
 
@@ -69,7 +69,7 @@ scripts/                 Data preparation, diagnostics, and Kaggle ZIP packaging
 notebooks/               Full Kaggle pipeline (01-06c exploratory; 07-10 final experiments)
 report/                  LaTeX report sources (main.tex, references.bib, dlaiml2026.sty) and compiled PDF
 docs/                    Consolidated report tables (REPORT_DATA_AND_METRICS.md) and design docs
-tests/                   83 local unit tests (including post-audit regression tests N01-N09/D01/D04/M03/M07/E01/E04)
+tests/                   93 local unit tests (including post-audit and code-review regression tests)
 artifacts/               Frozen Kaggle code archive (projectdl_training_code.zip) + PROVENANCE.md
 ```
 

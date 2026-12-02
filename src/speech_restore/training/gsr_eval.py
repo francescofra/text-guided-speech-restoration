@@ -138,6 +138,8 @@ class WhisperTranscriber:
         *,
         language: str = "en",
         batch_size: int = 16,
+        max_new_tokens: int | None = None,
+        no_repeat_ngram_size: int | None = None,
     ) -> None:
         from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor  # type: ignore[import-not-found]
 
@@ -145,6 +147,10 @@ class WhisperTranscriber:
         self.device = torch.device(device)
         self.batch_size = int(batch_size)
         self.language = language
+        self.max_new_tokens = int(max_new_tokens) if max_new_tokens is not None else None
+        self.no_repeat_ngram_size = (
+            int(no_repeat_ngram_size) if no_repeat_ngram_size is not None else None
+        )
         self.processor = AutoProcessor.from_pretrained(model_id)
         dtype = torch.float16 if self.device.type == "cuda" else torch.float32
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(model_id, torch_dtype=dtype).to(
@@ -152,6 +158,18 @@ class WhisperTranscriber:
         )
         self.model.eval()
         self._is_english_only = model_id.endswith(".en")
+
+    @property
+    def decoding_kwargs(self) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {}
+        if not self._is_english_only:
+            kwargs["language"] = self.language
+            kwargs["task"] = "transcribe"
+        if self.max_new_tokens is not None:
+            kwargs["max_new_tokens"] = self.max_new_tokens
+        if self.no_repeat_ngram_size is not None:
+            kwargs["no_repeat_ngram_size"] = self.no_repeat_ngram_size
+        return kwargs
 
     @torch.inference_mode()
     def transcribe_batch(
@@ -162,15 +180,12 @@ class WhisperTranscriber:
         if not waveforms_16k:
             return []
         outputs: list[str] = []
+        gen_kwargs = self.decoding_kwargs
         for start in range(0, len(waveforms_16k), self.batch_size):
             chunk = [np.asarray(w, dtype=np.float32) for w in waveforms_16k[start : start + self.batch_size]]
             features = self.processor(
                 chunk, sampling_rate=sample_rate, return_tensors="pt"
             ).input_features.to(device=self.device, dtype=self.model.dtype)
-            gen_kwargs: dict[str, Any] = {}
-            if not self._is_english_only:
-                gen_kwargs["language"] = self.language
-                gen_kwargs["task"] = "transcribe"
             predicted_ids = self.model.generate(features, **gen_kwargs)
             decoded = self.processor.batch_decode(predicted_ids, skip_special_tokens=True)
             outputs.extend(str(text).strip() for text in decoded)
@@ -354,15 +369,21 @@ def evaluate_gsr_model(
         grouped[str(rec["regime"])].append(rec)
 
     def _summarize(group_records: list[dict[str, Any]]) -> dict[str, Any]:
+        pesq_vals = [float(r["pesq"]) for r in group_records]
+        stoi_vals = [float(r["stoi"]) for r in group_records]
+        utmos_vals = [float(r["utmos"]) for r in group_records]
         out: dict[str, Any] = {
             "examples": len(group_records),
             "lsd_db": _nanmean([float(r["lsd_db"]) for r in group_records]),
             "degraded_lsd_db": _nanmean([float(r["degraded_lsd_db"]) for r in group_records]),
             "si_sdr_db": _nanmean([float(r["si_sdr_db"]) for r in group_records]),
             "degraded_si_sdr_db": _nanmean([float(r["degraded_si_sdr_db"]) for r in group_records]),
-            "pesq": _nanmean([float(r["pesq"]) for r in group_records]),
-            "stoi": _nanmean([float(r["stoi"]) for r in group_records]),
-            "utmos": _nanmean([float(r["utmos"]) for r in group_records]),
+            "pesq": _nanmean(pesq_vals),
+            "pesq_valid_count": sum(1 for v in pesq_vals if not math.isnan(v) and not math.isinf(v)),
+            "stoi": _nanmean(stoi_vals),
+            "stoi_valid_count": sum(1 for v in stoi_vals if not math.isnan(v) and not math.isinf(v)),
+            "utmos": _nanmean(utmos_vals),
+            "utmos_valid_count": sum(1 for v in utmos_vals if not math.isnan(v) and not math.isinf(v)),
         }
         if all("word_errors" in r for r in group_records):
             asr_agg = aggregate_error_rates(group_records)

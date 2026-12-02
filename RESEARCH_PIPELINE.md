@@ -73,7 +73,7 @@ All verified tables, paired Bootstrap 95% CIs, listening analyses, bibliographic
 - [x] All compared systems generate valid restored audio on unseen speakers (`0` overlap verified) with `observed_max_error == 0.0`;
 - [x] `Method A Audio-only` outperforms `Wave-U-Net` on `mild`/`medium` (`WER`, `LSD`, `PESQ`, `STOI`);
 - [x] Textual guidance substantially improves intelligibility (`WER`/`CER`) in both multimodal systems (`18/18` nominal 95% CIs for `oracle` vs. non-oracle modes excluding zero);
-- [x] Data splits, JSON configs, codebase (`83` passing tests, 0 warnings, clean `ruff`, GitHub Actions CI, `artifacts/PROVENANCE.md`), and Kaggle notebooks are fully documented and reproducible.
+- [x] Data splits, JSON configs, codebase (`93` passing tests, 0 warnings, clean `ruff`, GitHub Actions CI, `artifacts/PROVENANCE.md`), and Kaggle notebooks are fully documented and reproducible.
 
 ## Artifacts
 
