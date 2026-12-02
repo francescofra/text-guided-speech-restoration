@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import gc
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -437,15 +438,21 @@ def run_gsr_evaluation_from_config(
                     f"STOI={summ['overall']['stoi']:.3f}"
                 )
 
+            pesq_vals = [float(r["pesq"]) for r in all_mode_records]
+            stoi_vals = [float(r["stoi"]) for r in all_mode_records]
+            utmos_vals = [float(r["utmos"]) for r in all_mode_records]
             overall_stats: dict[str, Any] = {
                 "examples": len(all_mode_records),
                 "lsd_db": _nanmean([float(r["lsd_db"]) for r in all_mode_records]),
                 "degraded_lsd_db": _nanmean([float(r["degraded_lsd_db"]) for r in all_mode_records]),
                 "si_sdr_db": _nanmean([float(r["si_sdr_db"]) for r in all_mode_records]),
                 "degraded_si_sdr_db": _nanmean([float(r["degraded_si_sdr_db"]) for r in all_mode_records]),
-                "pesq": _nanmean([float(r["pesq"]) for r in all_mode_records]),
-                "stoi": _nanmean([float(r["stoi"]) for r in all_mode_records]),
-                "utmos": _nanmean([float(r["utmos"]) for r in all_mode_records]),
+                "pesq": _nanmean(pesq_vals),
+                "pesq_valid_count": sum(1 for v in pesq_vals if math.isfinite(v)),
+                "stoi": _nanmean(stoi_vals),
+                "stoi_valid_count": sum(1 for v in stoi_vals if math.isfinite(v)),
+                "utmos": _nanmean(utmos_vals),
+                "utmos_valid_count": sum(1 for v in utmos_vals if math.isfinite(v)),
             }
             if all("word_errors" in r for r in all_mode_records):
                 asr_agg = aggregate_error_rates(all_mode_records)
@@ -469,7 +476,12 @@ def run_gsr_evaluation_from_config(
                     "config": str(config_path),
                     "checkpoint": str(checkpoint_path),
                     "split": split,
-                    "whisper_model": resolved_whisper if transcriber else None,
+                    "whisper_model": (
+                        getattr(transcriber, "model_id", resolved_whisper) if transcriber else None
+                    ),
+                    "whisper_decoding_kwargs": (
+                        getattr(transcriber, "decoding_kwargs", None) if transcriber else None
+                    ),
                     "utmos_backend": utmos_scorer.backend if utmos_scorer else None,
                 },
             )

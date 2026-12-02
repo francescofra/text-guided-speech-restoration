@@ -23,6 +23,7 @@ gsr = [
   "pesq>=0.0.4",
   "pystoi>=0.4.1",
   "scipy>=1.11",
+  "speechbrain>=1.0",
   "torchaudio>=2.1",
   "transformers>=4.45,<6",
   "vocos>=0.1.0",

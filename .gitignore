@@ -21,6 +21,15 @@ outputs/
 .env
 .env.*
 !.env.example
+kaggle.json
+
+# Model weights, audio artifacts, and notebook checkpoints
+*.pt
+*.ckpt
+*.safetensors
+*.wav
+*.flac
+.ipynb_checkpoints/
 
 # macOS and editors
 .DS_Store

@@ -20,5 +20,11 @@ To preserve the single-pass held-out `test.clean` freeze, Table 4 metrics were *
 - **`E04` / `N01` / `N06` / `N09`** (`src/speech_restore/training/text_metrics.py`): Centralized strict integer count validation shared across `aggregate_error_rates` and `paired_bootstrap_error_reduction`, rejecting duplicate IDs, mismatched/non-positive denominators, fractional floats, booleans, negative error counts, and non-finite values.
 - **`M04` / `M07`** (`src/speech_restore/models/mini_flowse.py`): Strict validation of ODE solver enum, positive step count, non-negative CFG scale, and monotonic time schedule.
 - **`R02`** (`.github/workflows/ci.yml` + `tests/test_audit_hardening.py`): Automated CI (`ruff`, `compileall`, JSON config parsing, notebook AST parsing, `pytest`).
+- **Post-review hardening round 2 (`src/` & `notebooks/`):**
+  - Multi-regime uniqueness keying `(id, regime/severity)` in `aggregate_error_rates` (`text_metrics.py`) fixing the post-freeze multi-regime pooling crash in `gsr_runner.py`.
+  - Moved `WhisperTranscriber` repetition guard (`max_new_tokens`, `no_repeat_ngram_size`) into `gsr_eval.py`, recorded `decoding_kwargs` in export metadata, and added `pesq_valid_count`, `stoi_valid_count`, and `utmos_valid_count` to evaluation summaries.
+  - Moved `ssl_layer_weights` softmax/sum outside `torch.no_grad()` in `MiniFlowSE._extract_ssl_features` (frozen Kaggle runs used a fixed uniform 13-layer average), zeroed the waveform prior to Mel extraction on extra training masks to eliminate STFT edge leakage, and disabled AMP autocast inside Log-Mel extraction (`mini_flowse.py`).
+  - Fixed whitespace-before-strip `<wb>` handling in `EnglishPhonemizer` (`g2p.py`), persisted `stale_epochs` and `phonemizer_backend` in checkpoints, and raised `FileNotFoundError` on missing explicit `--resume` paths (`gsr_trainer.py`).
+  - Removed token-in-URL clone fallbacks from `kaggle_07`/`08`, added `speechbrain` to `pyproject.toml`, and hardened `.gitignore`.
 
 Any future re-evaluation using the post-audit codebase should be run on validation or a newly declared holdout rather than replacing the frozen Table 4 numbers retroactively.

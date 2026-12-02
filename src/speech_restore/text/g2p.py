@@ -193,13 +193,14 @@ class EnglishPhonemizer:
         if self.backend == "g2p_en" and self._g2p is not None:
             raw_tokens = self._g2p(cleaned)
             phones: list[str] = []
-            for token in raw_tokens:
-                token = str(token).strip()
-                if not token:
-                    continue
-                if token == " ":
+            for raw_token in raw_tokens:
+                raw_str = str(raw_token)
+                if raw_str and raw_str.isspace():
                     if phones and phones[-1] != "<wb>":
                         phones.append("<wb>")
+                    continue
+                token = raw_str.strip()
+                if not token:
                     continue
                 stripped = _STRESS_RE.sub("", token.upper())
                 if stripped in ARPABET_PHONES:

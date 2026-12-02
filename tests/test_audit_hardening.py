@@ -310,3 +310,212 @@ def test_n08_apply_time_masking_exact_sample_spans_reconstruct_mask() -> None:
         rebuilt[start_s:end_s] = False
     assert torch.equal(rebuilt, observed)
 
+
+def test_review_1_1_aggregate_error_rates_allows_multi_regime_pooling_and_rejects_same_regime_dups() -> None:
+    """1.1: Pooling identical clip IDs across distinct regimes succeeds; same-regime duplicates fail."""
+    recs = [
+        {
+            "id": "clip_0",
+            "regime": "mild",
+            "word_errors": 1,
+            "reference_words": 10,
+            "character_errors": 2,
+            "reference_characters": 40,
+        },
+        {
+            "id": "clip_0",
+            "regime": "extreme",
+            "word_errors": 3,
+            "reference_words": 10,
+            "character_errors": 8,
+            "reference_characters": 40,
+        },
+    ]
+    agg = aggregate_error_rates(recs)
+    assert agg["examples"] == 2
+    assert agg["wer"] == pytest.approx(4 / 20)
+    assert agg["cer"] == pytest.approx(10 / 80)
+
+    with pytest.raises(ValueError, match="Duplicate ID"):
+        aggregate_error_rates([recs[0], recs[0]])
+
+
+def test_review_1_2_whisper_transcriber_decoding_kwargs() -> None:
+    """1.2: WhisperTranscriber exposes repetition-guard kwargs cleanly."""
+    from speech_restore.training.gsr_eval import WhisperTranscriber
+
+    tr = object.__new__(WhisperTranscriber)
+    tr.language = "en"
+    tr._is_english_only = False
+    tr.max_new_tokens = 96
+    tr.no_repeat_ngram_size = 4
+    assert tr.decoding_kwargs == {
+        "language": "en",
+        "task": "transcribe",
+        "max_new_tokens": 96,
+        "no_repeat_ngram_size": 4,
+    }
+
+
+def test_review_1_4_wavlm_layer_weights_receive_gradients() -> None:
+    """1.4: MiniFlowSE ssl_layer_weights must receive non-zero gradients when ssl_encoder returns hidden_states."""
+
+    class _DummySSL(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.dummy = torch.nn.Parameter(torch.zeros(1))
+
+        def forward(self, wav, attention_mask=None, output_hidden_states=True, return_dict=True):
+            bsz = wav.shape[0]
+            t_ssl = max(2, wav.shape[-1] // 320)
+            # Distinct per-layer tensors so softmax weights affect the output non-trivially
+            states = tuple(
+                torch.full((bsz, t_ssl, 16), float(layer_idx + 1), device=wav.device)
+                for layer_idx in range(4)
+            )
+            return type("Out", (), {"hidden_states": states, "last_hidden_state": states[-1]})()
+
+    cfg = MiniFlowSEConfig(
+        n_mels=16,
+        hidden_dim=32,
+        depth=1,
+        heads=2,
+        ff_dim=64,
+        time_dim=16,
+        text_layers=1,
+        use_text=False,
+        use_wavlm=True,
+        ssl_dim=16,
+        ssl_proj_dim=8,
+        ssl_num_layers=4,
+        vocoder_type="hifigan_16k",
+        audio_time_mask_prob=0.0,
+    )
+    model = MiniFlowSE(cfg, ssl_encoder=_DummySSL())
+    model.train()
+    wav = torch.randn(2, 4096)
+    obs = torch.ones(2, 4096, dtype=torch.bool)
+    val = torch.ones(2, 4096, dtype=torch.bool)
+    loss_out = model.compute_cfm_loss(wav, wav, obs, val)
+    loss_out.total_loss.backward()
+    assert model.ssl_layer_weights is not None
+    assert model.ssl_layer_weights.grad is not None
+    assert float(model.ssl_layer_weights.grad.abs().sum().item()) > 0.0
+
+
+def test_review_1_5_mel_side_anti_collapse_zeroes_waveform_before_mel() -> None:
+    """1.5: Extra anti-collapse masking zeroes waveform prior to Mel extraction even when WavLM is off."""
+    cfg = MiniFlowSEConfig(
+        n_mels=16,
+        hidden_dim=32,
+        depth=1,
+        heads=2,
+        ff_dim=64,
+        time_dim=16,
+        text_layers=1,
+        use_text=False,
+        use_wavlm=False,
+        vocoder_type="hifigan_16k",
+        audio_time_mask_prob=1.0,
+        audio_time_mask_ratio=(0.30, 0.30),
+        audio_time_mask_block_ms=(100.0, 100.0),
+    )
+    model = MiniFlowSE(cfg)
+    model.train()
+    seen_mel_calls: list[torch.Tensor] = []
+    orig_prepare = model._prepare_mel_and_masks
+
+    def _spy(degraded_16k, time_observed, valid_samples, clean_16k=None):
+        seen_mel_calls.append(degraded_16k.detach().clone())
+        return orig_prepare(degraded_16k, time_observed, valid_samples, clean_16k=clean_16k)
+
+    model._prepare_mel_and_masks = _spy  # type: ignore[method-assign]
+    wav = torch.ones(1, 16_000) * 0.5
+    obs = torch.ones(1, 16_000, dtype=torch.bool)
+    val = torch.ones(1, 16_000, dtype=torch.bool)
+    model.compute_cfm_loss(wav, wav, obs, val)
+    assert len(seen_mel_calls) == 2
+    assert float((seen_mel_calls[1] == 0.0).float().mean().item()) > 0.15
+
+
+def test_review_1_6_g2p_en_emits_word_boundary_token() -> None:
+    """1.6: EnglishPhonemizer preserves whitespace word boundaries (<wb>) under g2p_en."""
+    from speech_restore.text.g2p import EnglishPhonemizer
+
+    ph = EnglishPhonemizer(backend="fallback")
+    ph.backend = "g2p_en"
+    ph._g2p = lambda _text: ["HH", "AH0", "L", "OW1", " ", "W", "ER1", "L", "D"]
+    assert ph.text_to_phoneme_string("hello world") == "HH AH L OW <wb> W ER L D"
+
+
+def test_review_1_7_gsr_eval_reports_valid_metric_counts() -> None:
+    """1.7: evaluate_gsr_model reports finite valid counts for PESQ, STOI, and UTMOS."""
+    batch = {
+        "model_inputs": {
+            "degraded_waveform": torch.zeros(2, 1600),
+            "time_observed": torch.ones(2, 1600, dtype=torch.bool),
+            "valid_samples": torch.ones(2, 1600, dtype=torch.bool),
+            "lengths": torch.tensor([1600, 1600]),
+            "text": ["hello", "world"],
+        },
+        "targets": {"clean_waveform": torch.zeros(2, 1600)},
+        "analysis_metadata": {
+            "id": ["c0", "c1"],
+            "regime": ["mild", "mild"],
+            "degradation": [{"regime": "mild"}, {"regime": "mild"}],
+        },
+    }
+
+    class _PartialUTMOS:
+        backend = "mock"
+
+        def score_batch(self, wavs, sample_rate=16_000):
+            return [3.5, float("nan")]
+
+    _, summ = evaluate_gsr_model(
+        lambda b, _t, dev: b["model_inputs"]["degraded_waveform"].to(dev),
+        [batch],
+        torch.device("cpu"),
+        options=GSREvaluationOptions(
+            transcript_mode="null",
+            compute_pesq=False,
+            compute_stoi=False,
+            compute_utmos=True,
+            compute_asr=False,
+        ),
+        utmos_scorer=_PartialUTMOS(),
+    )
+    assert summ["overall"]["examples"] == 2
+    assert summ["overall"]["utmos_valid_count"] == 1
+    assert summ["overall"]["pesq_valid_count"] == 0
+    assert summ["overall"]["stoi_valid_count"] == 0
+
+
+def test_review_2_1_missing_explicit_resume_raises(tmp_path: Path) -> None:
+    """2.1: Explicit --resume pointing to a missing file raises FileNotFoundError."""
+    from speech_restore.training.gsr_trainer import GSRTrainConfig, fit_mini_flowse
+
+    cfg = MiniFlowSEConfig(
+        n_mels=16,
+        hidden_dim=16,
+        depth=1,
+        heads=2,
+        ff_dim=32,
+        time_dim=16,
+        use_text=False,
+        use_wavlm=False,
+        vocoder_type="hifigan_16k",
+    )
+    model = MiniFlowSE(cfg)
+    with pytest.raises(FileNotFoundError, match="Explicit resume checkpoint not found"):
+        fit_mini_flowse(
+            model,
+            [],
+            [],
+            output_dir=tmp_path / "out",
+            device=torch.device("cpu"),
+            train_config=GSRTrainConfig(epochs=1, use_amp=False),
+            resume_path=tmp_path / "does_not_exist.pt",
+        )
+
+

@@ -160,7 +160,7 @@ Offline text-guided \emph{speech inpainting} breaks this ceiling by conditioning
 
 Our research question is causal: \emph{does textual guidance reconstruct missing speech better than acoustic context alone while preserving observed audio bit-exactly?} Holding splits, degradation, budget, and scoring fixed, we vary only test-time text across \texttt{oracle}, \texttt{noisy\_asr}, \texttt{null} (empty), and \texttt{shuffled} (mismatched utterance). Genuine text usage must order WER as $\texttt{oracle} < \texttt{noisy\_asr} < \texttt{null} < \texttt{shuffled}$.
 
-Figure~\ref{fig:overview_wer} summarizes our frozen-test findings. Our contributions are: (1)~a speaker-disjoint 16~kHz LibriTTS-R benchmark across three burst regimes with seven metrics and paired bootstrap CIs; (2)~a vocoder copy-synthesis audit fixing an 80\,ms lag in SpeechBrain HiFi-GAN plus \textbf{Mini-FlowSE} (14M backbone from scratch), whose four-part anti-collapse recipe resolves text collapse without external forced alignment; (3)~an adaptive \textbf{F5-TTS + Wave-U-Net} hybrid reference showing large pretrained gains on severe gaps while compact 16~kHz modeling wins whenever text is absent. Code and 83 tests: \url{https://github.com/giuxeppe/text-guided-speech-restoration}.
+Figure~\ref{fig:overview_wer} summarizes our frozen-test findings. Our contributions are: (1)~a speaker-disjoint 16~kHz LibriTTS-R benchmark across three burst regimes with seven metrics and paired bootstrap CIs; (2)~a vocoder copy-synthesis audit fixing an 80\,ms lag in SpeechBrain HiFi-GAN plus \textbf{Mini-FlowSE} (14M backbone from scratch), whose four-part anti-collapse recipe resolves text collapse without external forced alignment; (3)~an adaptive \textbf{F5-TTS + Wave-U-Net} hybrid reference showing large pretrained gains on severe gaps while compact 16~kHz modeling wins whenever text is absent. Code and 90 tests: \url{https://github.com/giuxeppe/text-guided-speech-restoration}.
 
 % ==============================================================================
 \section{Related Work}
@@ -186,10 +186,10 @@ Copy-synthesis diagnostics on 32 clean clips (clean UTMOS $4.230$, Table~\ref{ta
 A non-causal 1-D U-Net \cite{stoller2018waveunet} taking $[\text{degraded}, m_{\text{obs}}, m_{\text{valid}}]$ without text: four $2\times$ strided downsampling stages ($16\times$ compression, 1~kHz bottleneck), dilated skip connections, and a depthwise dilated bottleneck (dilations $1\dots 243$), trained with $5\times$ missing-L1 plus 3-scale STFT loss (Appendix~A, Eqs.~\eqref{eq:wave_total}--\eqref{eq:wave_stft}).
 
 \paragraph*{Method A: Mini-FlowSE 16 kHz (14M Trainable Backbone).}
-An $x_1$-residual OT-CFM 6-layer 1-D Flow-DiT ($\text{dim}=320$, 8 heads, ConvFFN $\text{ff}=896$, AdaLN-Zero) trained from scratch in normalized 16~kHz 80-bin Log-Mel space with frozen cropped HiFi-GAN, 13-layer weighted-sum frozen \textbf{WavLM-base-plus} \cite{chen2022wavlm} (projected to 128-d), and a 2-layer ARPAbet phoneme Transformer fused via cross-attention. Phase~07 ablations confirmed $x_1$-residual anchoring beat raw velocity prediction (WER $0.938 \to 0.281$) and 10-step midpoint ODE beat 1-step synthesis ($+0.21$ UTMOS).
+An $x_1$-residual OT-CFM 6-layer 1-D Flow-DiT ($\text{dim}=320$, 8 heads, ConvFFN $\text{ff}=896$, AdaLN-Zero) trained from scratch in normalized 16~kHz 80-bin Log-Mel space with frozen cropped HiFi-GAN, a uniform 13-layer average of frozen \textbf{WavLM-base-plus} \cite{chen2022wavlm} (projected to 128-d; layer-weight gradient flow fixed post-freeze), and a 2-layer ARPAbet phoneme Transformer fused via cross-attention. Phase~07 ablations confirmed $x_1$-residual anchoring beat raw velocity prediction (WER $0.938 \to 0.281$) and 10-step midpoint ODE beat 1-step synthesis ($+0.21$ UTMOS).
 
 We trained three 12-epoch variants on identical data (AdamW, EMA $0.992$, fp16, 99.0\,min combined training / 1h\,42m wall-time, VRAM $\le 1.48$\,GiB; Table~\ref{tab:validation}): \textbf{A~Audio-only} (8.61M), \textbf{A~Text-naive} (14.00M, unweighted loss, no extra masking), and \textbf{A~Full} (14.01M), which combines four anti-collapse mechanisms (Listing~\ref{lst:loss}):
-(i)~\emph{leak-free masking} ($p=0.70$, 100--250\,ms blocks zeroed on both Mel and the waveform entering WavLM);
+(i)~\emph{temporal masking} ($p=0.70$, 100--250\,ms blocks zeroed on the waveform entering WavLM, and also prior to Mel extraction post-freeze);
 (ii)~$4\times$ \emph{missing-frame loss weight} ($\lambda_{\text{mask}}=4.0$);
 (iii)~\emph{auxiliary monotonic CTC loss} \cite{graves2006ctc} ($\lambda_{\text{CTC}}=0.25$, converging $2.381 \to 0.062$ without MFA); and
 (iv)~20\% \emph{text dropout} with inference CFG ($w=1.5$, chosen on validation). Because ablations optimize differently weighted objectives, raw validation losses are non-comparable and selection relies strictly on downstream metrics.
@@ -215,7 +215,7 @@ Cross-model 95\% CIs exclude zero for \textbf{A~Full (\texttt{oracle})} over Wav
 Three takeaways answer our question affirmatively: (1)~linguistic guidance delivers a strong causal gain growing sharply with gap severity (\emph{mild} retains 92--95\% original audio); (2)~solving modality collapse is an objective/masking problem tractable at 14M parameters and 5.5\,h without forced alignment; (3)~pretrained scale and blending separate B~Hybrid from A~Full on severe gaps, yet compact 16~kHz modeling outperforms it when text is absent.
 
 \paragraph*{Limitations and Future Work.}
-A~Full loses $\sim$0.10 UTMOS vs.\ A~Audio-only on \emph{mild} and trails Wave-U-Net in extreme UTMOS ($2.629$ vs.\ $2.863$) despite large WER/LSD/STOI gains; Mel-vocoder models score near $0$\,dB extreme SI-SDR ($-0.06$ vs.\ $3.82$\,dB) due to phase invariance; SIM-o and human MOS are unmeasured; evaluation uses one ASR, nominal utterance-level CIs without speaker clustering, and clean 1--4\,s English with known masks (offline, non-streaming); and F5-TTS's Emilia pretraining may overlap LibriVox/LibriTTS-R. Post-freeze audit hardening (Nyquist fix, disjoint burst allocator, count validation, 83 tests, CI) is separated in \texttt{artifacts/PROVENANCE.md}. Future work: leave-one-out ablations, noisy-text training, SIM-o, speaker-clustered bootstrap, and streaming latency.
+A~Full loses $\sim$0.10 UTMOS vs.\ A~Audio-only on \emph{mild} and trails Wave-U-Net in extreme UTMOS ($2.629$ vs.\ $2.863$) despite large WER/LSD/STOI gains; Mel-vocoder models score near $0$\,dB extreme SI-SDR ($-0.06$ vs.\ $3.82$\,dB) due to phase invariance; SIM-o and human MOS are unmeasured; evaluation uses one ASR, nominal utterance-level CIs without speaker clustering, and clean 1--4\,s English with known masks (offline, non-streaming); and F5-TTS's Emilia pretraining may overlap LibriVox/LibriTTS-R. Post-freeze audit hardening (Nyquist fix, disjoint burst allocator, count validation, 90 tests, CI) is separated in \texttt{artifacts/PROVENANCE.md}. Future work: leave-one-out ablations, noisy-text training, SIM-o, speaker-clustered bootstrap, and streaming latency.
 
 \paragraph*{Authors' Contributions.}
 Equal contribution to design, evaluation, and writing. \textbf{Student One}: speaker-disjoint pipeline, Wave-U-Net 05b, Method~B F5-TTS anti-leakage/hybrid wrapper, listening analysis. \textbf{Student Two}: HiFi-GAN 16~kHz diagnostics (80\,ms fix), Method~A Mini-FlowSE and anti-collapse/CTC/CFG training, unified evaluation and test freeze.
@@ -230,7 +230,7 @@ Equal contribution to design, evaluation, and writing. \textbf{Student One}: spe
 We used LLM-based coding and research assistants under continuous human supervision throughout the project, keeping scientific ownership strictly with both authors:
 \begin{itemize}
 \item \textbf{Literature and Architecture Exploration:} AI assisted in surveying speech inpainting and Flow Matching literature (SpeechPainter, FluentEditor2, Voicebox, F5-TTS) and comparing vocoder trade-offs. All research hypotheses, the four-mode causal probe, the three-family benchmark, and the four-part anti-collapse recipe were designed by the authors.
-\item \textbf{Implementation, Debugging, and Hardening:} AI supported boilerplate scaffolding, code refactoring, and signal-processing bug diagnosis—specifically pinpointing the 80\,ms \texttt{inference\_padding=5} offset in SpeechBrain HiFi-GAN, implementing the \texttt{int16} RAM shard cache for Kaggle T4 memory limits, engineering F5-TTS's anti-leakage signature check, and writing post-audit regression tests (83 passing unit tests and GitHub Actions CI).
+\item \textbf{Implementation, Debugging, and Hardening:} AI supported boilerplate scaffolding, code refactoring, and signal-processing bug diagnosis—specifically pinpointing the 80\,ms \texttt{inference\_padding=5} offset in SpeechBrain HiFi-GAN, implementing the \texttt{int16} RAM shard cache for Kaggle T4 memory limits, engineering F5-TTS's anti-leakage signature check, and writing post-audit regression tests (90 passing unit tests and GitHub Actions CI).
 \item \textbf{Evaluation and Reporting:} AI assisted with the unified evaluation runner, paired bootstrap scripts, English prose editing, TikZ/PGFPlots vector figures, and mathematical formatting in the Appendix. Every Kaggle run, checkpoint selection, metric check, and listening analysis was executed and validated by both authors, who take full responsibility for every component.
 \end{itemize}
 
@@ -344,10 +344,10 @@ For paired bootstrap CIs ($B=5{,}000$ resamples of $N=400$ clips), each draw $b$
 Listings~\ref{lst:loss} and~\ref{lst:blend} show the anti-collapse training objective (\texttt{mini\_flowse.py}) and adaptive bit-exact stitch (\texttt{pretrained\_restoration.py}).
 
 \begin{minipage}{\columnwidth}
-\begin{lstlisting}[style=dlaiPython,caption={Leak-free anti-collapse OT-CFM + CTC loss (\texttt{compute\_cfm\_loss}).},label=lst:loss]
-# 1. Leak-free extra masking (zeroes WavLM waveform too)
+\begin{lstlisting}[style=dlaiPython,caption={Anti-collapse OT-CFM + CTC loss (\texttt{compute\_cfm\_loss}).},label=lst:loss]
+# 1. Extra masking (zeroes waveform for Mel & WavLM)
 cond_obs = frame_obs & valid_frames
-ssl_wav = degraded_wav
+cond_wav = degraded_wav
 if self.training and cfg.audio_time_mask_prob > 0:
     extra = self._sample_anti_collapse_time_mask(
         valid_frames)
@@ -355,8 +355,10 @@ if self.training and cfg.audio_time_mask_prob > 0:
     wav_keep = F.interpolate(
         (~extra).float()[:, None], size=degraded_wav.shape[-1],
         mode="nearest")[:, 0].bool()
-    ssl_wav = torch.where(wav_keep, degraded_wav, 0.0)
-ssl_cond = self._extract_ssl_features(ssl_wav, valid_samples, T)
+    cond_wav = torch.where(wav_keep, degraded_wav, 0.0)
+    mel_deg, _, _, _ = self._prepare_mel_and_masks(
+        cond_wav, time_obs, valid_samples)
+ssl_cond = self._extract_ssl_features(cond_wav, valid_samples, T)
 
 # 2. OT-CFM path & x1-residual loss with 4x gap weight
 t = torch.rand(B, device=dev).clamp(1e-4, 1.0 - 1e-4)

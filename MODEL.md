@@ -45,12 +45,12 @@ In both Method A (`compose_observed_waveform=True`) and Method B (`F5TTSInpainti
 - **Native 16 kHz Representation and Vocoder:**
   - 80-bin Slaney Log-Mel at 16 kHz (`hop=256`, `win=1024`, `n_fft=1024`, `mel_mean=-4.86`, `mel_std=2.27`), avoiding 16→24→16 kHz resampling.
   - Frozen `speechbrain/tts-hifigan-libritts-16kHz` vocoder with symmetric cropping of its `5`-frame `inference_padding` (1,280 samples = 80 ms), raising the copy-synthesis ceiling to `UTMOS 4.023 / PESQ 3.030 / STOI 0.895`.
-- **Generative Formulation:** `x1`-residual Optimal-Transport Conditional Flow Matching (OT-CFM) on a 6-layer Transformer backbone (`hidden_dim=320`, 8 heads, `ff_dim=896`), integrated at inference with a `10`-step `midpoint` ODE solver.
+- **Generative Formulation:** `x1`-residual Optimal-Transport Conditional Flow Matching (OT-CFM) trained with a masked hybrid `L1 + 0.5 * MSE` objective on a 6-layer Transformer backbone (`hidden_dim=320`, 8 heads, `ff_dim=896`), integrated at inference with a `10`-step `midpoint` ODE solver.
 - **Multimodal Conditioning:**
-  - Contextual acoustic features from frozen `microsoft/wavlm-base-plus` (projected to 128-d).
+  - Contextual acoustic features from frozen `microsoft/wavlm-base-plus` (projected to 128-d; averaged uniformly across 13 layers in the frozen Kaggle runs, with learnable `ssl_layer_weights` gradient flow fixed post-freeze in `src/`).
   - Phonetic encoder (`EnglishPhonemizer` + 2-layer Transformer) fused via Cross-Attention.
 - **4 Anti-Collapse Mechanisms (`ablation_3` vs. `ablation_2`):**
-  1. **Leak-free temporal masking during training** (`p=0.70`, `100–250 ms` spans also zeroed on the waveform entering WavLM);
+  1. **Temporal masking during training** (`p=0.70`, `100–250 ms` spans zeroed on the waveform entering WavLM in frozen runs, and also prior to Mel extraction post-freeze in `src/`);
   2. **4× missing-frame loss weighting** (`masked_loss_weight=4.0`);
   3. **Auxiliary CTC Phoneme Alignment Loss** (`ctc_loss_weight=0.25`, converging from `2.381` to `0.062`);
   4. **20% text dropout + Classifier-Free Guidance (`CFG = 1.5`)** selected via validation sweep.

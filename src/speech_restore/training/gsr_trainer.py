@@ -325,6 +325,7 @@ def save_gsr_checkpoint(
     history: list[dict[str, Any]],
     train_config: GSRTrainConfig,
     ema: ModelEMA | None = None,
+    stale_epochs: int = 0,
     extra_metadata: dict[str, Any] | None = None,
 ) -> Path:
     """Save compact resumable checkpoint excluding frozen WavLM/Vocos weights."""
@@ -336,6 +337,7 @@ def save_gsr_checkpoint(
         "epoch": int(epoch),
         "global_step": int(global_step),
         "best_val_loss": float(best_val_loss),
+        "stale_epochs": int(stale_epochs),
         "trainable_state_dict": model.trainable_state_dict(),
         "optimizer_state_dict": optimizer.state_dict(),
         "scaler_state_dict": scaler.state_dict(),
@@ -386,7 +388,11 @@ def fit_mini_flowse(
 
     latest_ckpt = output_dir / "latest.pt"
     best_ckpt = output_dir / "best.pt"
-    actual_resume = resume_path or (latest_ckpt if latest_ckpt.is_file() else None)
+    if resume_path is not None and not Path(resume_path).is_file():
+        raise FileNotFoundError(f"Explicit resume checkpoint not found: {resume_path}")
+    actual_resume = Path(resume_path) if resume_path is not None else (
+        latest_ckpt if latest_ckpt.is_file() else None
+    )
     if actual_resume is not None and actual_resume.is_file():
         ckpt = torch.load(actual_resume, map_location=device, weights_only=False)
         ckpt_mcfg = ckpt.get("model_config", {})
@@ -409,6 +415,7 @@ def fit_mini_flowse(
             start_epoch = int(ckpt["epoch"]) + 1
             global_step = int(ckpt["global_step"])
             best_val_loss = float(ckpt["best_val_loss"])
+            stale_epochs = int(ckpt.get("stale_epochs", 0))
             history = list(ckpt.get("history", []))
         else:
             print(
@@ -471,6 +478,10 @@ def fit_mini_flowse(
                 history=copy.deepcopy(history),
                 train_config=train_config,
                 ema=ema,
+                stale_epochs=stale_epochs,
+                extra_metadata={
+                    "phonemizer_backend": phonemizer.backend if phonemizer is not None else None
+                },
             )
         else:
             stale_epochs += 1
@@ -519,6 +530,10 @@ def fit_mini_flowse(
             history=history,
             train_config=train_config,
             ema=ema,
+            stale_epochs=stale_epochs,
+            extra_metadata={
+                "phonemizer_backend": phonemizer.backend if phonemizer is not None else None
+            },
         )
         (output_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
 
