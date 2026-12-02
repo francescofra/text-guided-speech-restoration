@@ -24,7 +24,8 @@ To preserve the single-pass held-out `test.clean` freeze, Table 4 metrics were *
   - Multi-regime uniqueness keying `(id, regime/severity)` in `aggregate_error_rates` (`text_metrics.py`) fixing the post-freeze multi-regime pooling crash in `gsr_runner.py`.
   - Moved `WhisperTranscriber` repetition guard (`max_new_tokens`, `no_repeat_ngram_size`) into `gsr_eval.py`, recorded `decoding_kwargs` in export metadata, and added `pesq_valid_count`, `stoi_valid_count`, and `utmos_valid_count` to evaluation summaries.
   - Moved `ssl_layer_weights` softmax/sum outside `torch.no_grad()` in `MiniFlowSE._extract_ssl_features` (frozen Kaggle runs used a fixed uniform 13-layer average), zeroed the waveform prior to Mel extraction on extra training masks to eliminate STFT edge leakage, and disabled AMP autocast inside Log-Mel extraction (`mini_flowse.py`).
-  - Fixed whitespace-before-strip `<wb>` handling in `EnglishPhonemizer` (`g2p.py`), persisted `stale_epochs` and `phonemizer_backend` in checkpoints, and raised `FileNotFoundError` on missing explicit `--resume` paths (`gsr_trainer.py`).
-  - Removed token-in-URL clone fallbacks from `kaggle_07`/`08`, added `speechbrain` to `pyproject.toml`, and hardened `.gitignore`.
+  - Fixed whitespace-before-strip `<wb>` handling and added `backend_version` in `EnglishPhonemizer` (`g2p.py`), persisted `stale_epochs` and `phonemizer_backend` in checkpoints, asserted backend parity on evaluation (`gsr_runner.py`), and raised loudly on missing explicit `--resume` or incompatible auto-resume checkpoints (`gsr_trainer.py`).
+  - Zeroed padded Mel frames at the end of `MiniFlowSE.sample_mel` and validated `prediction_type` (`mini_flowse.py`).
+  - Protected the frozen archive by changing `scripts/package_code.py` default output to `projectdl_training_code_latest.zip`, removed token-in-URL clone fallbacks from `kaggle_07`/`08`, added `speechbrain` to `pyproject.toml`, and hardened `.gitignore`.
 
 Any future re-evaluation using the post-audit codebase should be run on validation or a newly declared holdout rather than replacing the frozen Table 4 numbers retroactively.

@@ -418,11 +418,12 @@ def fit_mini_flowse(
             stale_epochs = int(ckpt.get("stale_epochs", 0))
             history = list(ckpt.get("history", []))
         else:
-            print(
-                f"Ignoring incompatible checkpoint {actual_resume} "
+            raise ValueError(
+                f"Incompatible checkpoint found at {actual_resume} "
                 f"(vocoder={ckpt_mcfg.get('vocoder_type', 'vocos_24k')!r}, "
                 f"prediction_type={ckpt_mcfg.get('prediction_type', 'velocity')!r}, "
-                f"mel_mean={ckpt_mcfg.get('mel_mean')}); starting fresh."
+                f"mel_mean={ckpt_mcfg.get('mel_mean')}). "
+                "Use a fresh output_dir or remove the stale checkpoint explicitly."
             )
 
     total_steps = max(

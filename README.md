@@ -20,7 +20,7 @@ Research project on offline **text-guided multimodal speech inpainting** at **16
 - [x] **Method A training + ablations + CFG sweep** ([`notebooks/kaggle_08_inpainting_16k_hifigan_ablation.ipynb`](notebooks/kaggle_08_inpainting_16k_hifigan_ablation.ipynb), 8,192 clips × 12 epochs, 400 val clips): empirical demonstration of *modality collapse* (`ablation_2`) and causal resolution (`ablation_3`).
 - [x] **Method B benchmark `Pure` vs. `Hybrid`** ([`notebooks/kaggle_09_method_b_f5tts_inpainting_16k.ipynb`](notebooks/kaggle_09_method_b_f5tts_inpainting_16k.ipynb), 400 val clips): selection of `Hybrid` on validation.
 - [x] **Final held-out `test.clean` freeze** ([`notebooks/kaggle_10_final_test_freeze.ipynb`](notebooks/kaggle_10_final_test_freeze.ipynb), opened **once** on 400 clips × 3 regimes = 1,200 observations/mode with unified `GuardedWhisperTranscriber`).
-- [x] **Local test suite & GitHub Actions CI:** `90` passing unit tests (`pytest`, 0 warnings), clean lint (`ruff`), CI workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), and post-freeze audit hardening ([`tests/test_audit_hardening.py`](tests/test_audit_hardening.py), [`artifacts/PROVENANCE.md`](artifacts/PROVENANCE.md)).
+- [x] **Local test suite & GitHub Actions CI:** `93` passing unit tests (`pytest`, 0 warnings), clean lint (`ruff`), CI workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), and post-freeze audit hardening ([`tests/test_audit_hardening.py`](tests/test_audit_hardening.py), [`artifacts/PROVENANCE.md`](artifacts/PROVENANCE.md)).
 
 ---
 
@@ -69,7 +69,7 @@ scripts/                 Data preparation, diagnostics, and Kaggle ZIP packaging
 notebooks/               Full Kaggle pipeline (01-06c exploratory; 07-10 final experiments)
 report/                  LaTeX report sources (main.tex, references.bib, dlaiml2026.sty) and compiled PDF
 docs/                    Consolidated report tables (REPORT_DATA_AND_METRICS.md) and design docs
-tests/                   90 local unit tests (including post-audit and code-review regression tests)
+tests/                   93 local unit tests (including post-audit and code-review regression tests)
 artifacts/               Frozen Kaggle code archive (projectdl_training_code.zip) + PROVENANCE.md
 ```
 

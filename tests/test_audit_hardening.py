@@ -519,3 +519,81 @@ def test_review_2_1_missing_explicit_resume_raises(tmp_path: Path) -> None:
         )
 
 
+def test_review_2_3_incompatible_auto_resume_raises(tmp_path: Path) -> None:
+    """2.3: An incompatible latest.pt in output_dir raises ValueError instead of silently overwriting."""
+    from speech_restore.training.gsr_trainer import GSRTrainConfig, fit_mini_flowse
+
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    torch.save({"model_config": {"vocoder_type": "vocos_24k", "prediction_type": "velocity"}}, out_dir / "latest.pt")
+    cfg = MiniFlowSEConfig(
+        n_mels=16,
+        hidden_dim=16,
+        depth=1,
+        heads=2,
+        ff_dim=32,
+        time_dim=16,
+        use_text=False,
+        use_wavlm=False,
+        vocoder_type="hifigan_16k",
+        prediction_type="x1",
+    )
+    model = MiniFlowSE(cfg)
+    with pytest.raises(ValueError, match="Incompatible checkpoint"):
+        fit_mini_flowse(
+            model,
+            [],
+            [],
+            output_dir=out_dir,
+            device=torch.device("cpu"),
+            train_config=GSRTrainConfig(epochs=1, use_amp=False),
+        )
+
+
+def test_review_4_3_and_4_9_padded_mel_zeroed_and_prediction_type_validated() -> None:
+    """4.3 & 4.9: sample_mel zeroes padded frames and MiniFlowSE rejects unknown prediction_type."""
+    with pytest.raises(ValueError, match="Unsupported prediction_type"):
+        MiniFlowSE(MiniFlowSEConfig(vocoder_type="hifigan_16k", prediction_type="bogus"))
+
+    cfg = MiniFlowSEConfig(
+        n_mels=16,
+        hidden_dim=16,
+        depth=1,
+        heads=2,
+        ff_dim=32,
+        time_dim=16,
+        use_text=False,
+        use_wavlm=False,
+        vocoder_type="hifigan_16k",
+    )
+    model = MiniFlowSE(cfg)
+    model.eval()
+    wav = torch.randn(2, 4096)
+    obs = torch.ones(2, 4096, dtype=torch.bool)
+    val = torch.ones(2, 4096, dtype=torch.bool)
+    val[1, 2048:] = False
+    pred_mel, _, _, valid_frames = model.sample_mel(wav, obs, val, nfe_steps=2, cfg_scale=0.0, seed=0)
+    padded_positions = ~valid_frames
+    assert bool(padded_positions.any().item())
+    assert float(pred_mel.transpose(1, 2)[padded_positions].abs().max().item()) == 0.0
+
+
+def test_review_1_6_and_7_3_backend_version_and_packager_protects_frozen_zip() -> None:
+    """1.6 & 7.3: EnglishPhonemizer exposes backend_version and package_code does not overwrite frozen zip."""
+    import importlib.util
+
+    from speech_restore.text.g2p import EnglishPhonemizer
+
+    ph = EnglishPhonemizer(backend="fallback")
+    assert ph.backend_version.endswith(":fallback")
+
+    pkg_path = Path(__file__).resolve().parents[1] / "scripts" / "package_code.py"
+    spec = importlib.util.spec_from_file_location("package_code", pkg_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    src = pkg_path.read_text(encoding="utf-8")
+    assert "projectdl_training_code_latest.zip" in src
+
+
+

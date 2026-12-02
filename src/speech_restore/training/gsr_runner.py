@@ -284,6 +284,13 @@ def _build_eval_predict_fn(
             if model_cfg.use_text
             else None
         )
+        if phonemizer is not None:
+            ckpt_backend = ckpt.get("extra_metadata", {}).get("phonemizer_backend")
+            if ckpt_backend is not None and phonemizer.backend != str(ckpt_backend):
+                raise ValueError(
+                    f"Phonemizer backend mismatch: checkpoint trained with {ckpt_backend!r}, "
+                    f"but evaluation resolved {phonemizer.backend!r}"
+                )
         eval_cfg = cfg.get("eval", {})
         nfe_steps = int(nfe_steps_override if nfe_steps_override is not None else eval_cfg.get("nfe_steps", 8))
         cfg_scale = float(

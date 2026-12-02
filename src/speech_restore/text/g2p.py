@@ -185,6 +185,11 @@ class EnglishPhonemizer:
             raise ValueError(f"Unsupported phonemizer backend: {backend!r}")
         self.backend = "fallback"
 
+    @property
+    def backend_version(self) -> str:
+        """Return a version tag distinguishing both vocabulary and active G2P backend."""
+        return f"{self.vocabulary.version}:{self.backend}"
+
     def text_to_phoneme_string(self, text: str) -> str:
         """Convert normalized English text into whitespace-separated phoneme tokens."""
         cleaned = text.strip()

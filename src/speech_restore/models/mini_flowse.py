@@ -517,6 +517,10 @@ class MiniFlowSE(nn.Module):
             )
         else:
             raise ValueError(f"Unsupported vocoder_type: {config.vocoder_type!r}")
+        if config.prediction_type not in ("x1", "velocity"):
+            raise ValueError(
+                f"Unsupported prediction_type: {config.prediction_type!r}; expected 'x1' or 'velocity'"
+            )
 
         # Learnable tokens replacing time-masked frames in conditioning
         self.mask_mel_token = nn.Parameter(torch.zeros(1, config.n_mels, 1))
@@ -1300,6 +1304,7 @@ class MiniFlowSE(nn.Module):
             else:
                 x = x + dt * v0
 
+        x = x * valid_frames.to(x.dtype).unsqueeze(1)
         return x, mel_degraded, cond_observed, valid_frames
 
     @torch.no_grad()
