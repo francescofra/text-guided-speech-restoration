@@ -1,7 +1,7 @@
 [
   {
     "id": "clip_00_4992_41797_000006_000000",
-    "title": "Listening sample 1",
+    "title": "Example 1",
     "regime": "extreme",
     "audio": {
       "clean": "demo_00_clean.wav",
@@ -12,11 +12,14 @@
       "method_a_null": "demo_00_method_a_null.wav",
       "method_b_hybrid": "demo_00_method_b_hybrid.wav",
       "method_b_null": "demo_00_method_b_null.wav"
-    }
+    },
+    "transcript": "\"You won't never see nothin' of 'em,\" said mr Popham.",
+    "missing_percent": 29.7,
+    "source": "Kaggle 10 final held-out test listening output"
   },
   {
     "id": "clip_01_237_134500_000005_000000",
-    "title": "Listening sample 2",
+    "title": "Example 2",
     "regime": "extreme",
     "audio": {
       "clean": "demo_01_clean.wav",
@@ -27,11 +30,14 @@
       "method_a_null": "demo_01_method_a_null.wav",
       "method_b_hybrid": "demo_01_method_b_hybrid.wav",
       "method_b_null": "demo_01_method_b_null.wav"
-    }
+    },
+    "transcript": "\"Don't let me disturb you, Emil.",
+    "missing_percent": 41.3,
+    "source": "Kaggle 10 final held-out test listening output"
   },
   {
     "id": "clip_02_4992_23283_000034_000002",
-    "title": "Listening sample 3",
+    "title": "Example 3",
     "regime": "extreme",
     "audio": {
       "clean": "demo_02_clean.wav",
@@ -42,11 +48,14 @@
       "method_a_null": "demo_02_method_a_null.wav",
       "method_b_hybrid": "demo_02_method_b_hybrid.wav",
       "method_b_null": "demo_02_method_b_null.wav"
-    }
+    },
+    "transcript": "Is she not afraid that I will thwart her inclinations?\"",
+    "missing_percent": 34.1,
+    "source": "Kaggle 10 final held-out test listening output"
   },
   {
     "id": "clip_03_1284_1180_000050_000002",
-    "title": "Listening sample 4",
+    "title": "Example 4",
     "regime": "extreme",
     "audio": {
       "clean": "demo_03_clean.wav",
@@ -57,6 +66,9 @@
       "method_a_null": "demo_03_method_a_null.wav",
       "method_b_hybrid": "demo_03_method_b_hybrid.wav",
       "method_b_null": "demo_03_method_b_null.wav"
-    }
+    },
+    "transcript": "But in other parts of Oz the people favor different colors.",
+    "missing_percent": 27.5,
+    "source": "Kaggle 10 final held-out test listening output"
   }
 ]
