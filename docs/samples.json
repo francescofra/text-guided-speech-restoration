@@ -1,0 +1,62 @@
+[
+  {
+    "id": "clip_00_4992_41797_000006_000000",
+    "title": "Listening sample 1",
+    "regime": "extreme",
+    "audio": {
+      "clean": "demo_00_clean.wav",
+      "degraded": "demo_00_degraded.wav",
+      "wave_unet": "demo_00_wave_unet.wav",
+      "method_a_audio": "demo_00_method_a_audio.wav",
+      "method_a_full": "demo_00_method_a_full.wav",
+      "method_a_null": "demo_00_method_a_null.wav",
+      "method_b_hybrid": "demo_00_method_b_hybrid.wav",
+      "method_b_null": "demo_00_method_b_null.wav"
+    }
+  },
+  {
+    "id": "clip_01_237_134500_000005_000000",
+    "title": "Listening sample 2",
+    "regime": "extreme",
+    "audio": {
+      "clean": "demo_01_clean.wav",
+      "degraded": "demo_01_degraded.wav",
+      "wave_unet": "demo_01_wave_unet.wav",
+      "method_a_audio": "demo_01_method_a_audio.wav",
+      "method_a_full": "demo_01_method_a_full.wav",
+      "method_a_null": "demo_01_method_a_null.wav",
+      "method_b_hybrid": "demo_01_method_b_hybrid.wav",
+      "method_b_null": "demo_01_method_b_null.wav"
+    }
+  },
+  {
+    "id": "clip_02_4992_23283_000034_000002",
+    "title": "Listening sample 3",
+    "regime": "extreme",
+    "audio": {
+      "clean": "demo_02_clean.wav",
+      "degraded": "demo_02_degraded.wav",
+      "wave_unet": "demo_02_wave_unet.wav",
+      "method_a_audio": "demo_02_method_a_audio.wav",
+      "method_a_full": "demo_02_method_a_full.wav",
+      "method_a_null": "demo_02_method_a_null.wav",
+      "method_b_hybrid": "demo_02_method_b_hybrid.wav",
+      "method_b_null": "demo_02_method_b_null.wav"
+    }
+  },
+  {
+    "id": "clip_03_1284_1180_000050_000002",
+    "title": "Listening sample 4",
+    "regime": "extreme",
+    "audio": {
+      "clean": "demo_03_clean.wav",
+      "degraded": "demo_03_degraded.wav",
+      "wave_unet": "demo_03_wave_unet.wav",
+      "method_a_audio": "demo_03_method_a_audio.wav",
+      "method_a_full": "demo_03_method_a_full.wav",
+      "method_a_null": "demo_03_method_a_null.wav",
+      "method_b_hybrid": "demo_03_method_b_hybrid.wav",
+      "method_b_null": "demo_03_method_b_null.wav"
+    }
+  }
+]
